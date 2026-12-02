@@ -3,7 +3,7 @@
 Instructions for anyone — human or agent — working in this repository.
 
 Read [VISION.md](VISION.md) for *what we're building and why*, and
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for *what order*. This file is the operating
+the [implementation plan (issue #1)](https://github.com/ericlimer/chopper258/issues/1) and its per-phase sub-issues for *what order*. This file is the operating
 manual: how to build it, what not to break, and where the mines are buried.
 
 ---
@@ -33,7 +33,7 @@ Before you touch anything, in order:
    becomes true at a specific phase. Before that phase, content still means editing switch
    statements — don't add to the pile if you can wait.
 3. **Protect the replay harness.** If you are asked to refactor `game/` or `base/turbo.c` and
-   the harness doesn't exist yet, build it *first* (IMPLEMENTATION_PLAN Phase 0). Once it
+   the harness doesn't exist yet, build it *first* (Phase 0, issue #2). Once it
    exists, run it before you start and before review (§4).
 4. **Author content as data, in the original's voice.** New maps / missions / entities / text
    are JSON in `data/` (I-6). Narrative text keeps the deadpan register (§7) and fits the
@@ -67,12 +67,11 @@ runtime.
 
 ### Testing
 
-`make test` (replay suite) arrives in Phase 0 of the implementation plan, together with
-`make asan` (a sanitizer build *without* `-DNDEBUG`). Until they exist, **there are no tests**
-— verify by playing, and say so plainly in your summary rather than implying a change was
-verified when it was not.
-
-Once they exist, they are not optional. See §4.
+`make test` replays every golden in `tests/golden/` headless and diffs both digest channels;
+`make asan` builds a sanitizer variant *without* `-DNDEBUG` and runs the suite under it;
+`make test-text` unit-tests the text engine. They are not optional. See §4. The golden set
+is still partial (see issue #13), so for paths no golden covers, also verify by playing — and
+say so plainly in your summary rather than implying a change was verified when it was not.
 
 ---
 
@@ -231,7 +230,7 @@ New mission text preserves the original's **deadpan humor**. It is AI-drafted an
 human-approved. The register is the one in the default roster ("The Rookie", "Use arrow keys",
 "F1 = Make new") and the existing briefings — matter-of-fact about absurd stakes. Read
 `missiona.h` and `missions.h` before writing any; the register is specific and easy to miss.
-See IMPLEMENTATION_PLAN §5 for the AI-draft → validate → human-approve pipeline.
+See the implementation plan ([#1](https://github.com/ericlimer/chopper258/issues/1)) §5 for the AI-draft → validate → human-approve pipeline.
 
 ---
 
