@@ -123,6 +123,11 @@ void Other()
 // Shutdown
 void Shutdown()
 {
+    // A recording almost always ends with the player quitting via Esc/Q, which
+    // lands here. Let the harness flush a recording, and -- crucially -- let a
+    // headless replay exit with its pass/fail status instead of this hardcoded
+    // exit(1), which make test would otherwise read as a failure.
+    harness_finish(0);
     exit(1);
 }
 
@@ -155,7 +160,7 @@ void do_load_pilots()
     // Simple unix friendly text file format.
     // Space separated. Columns are escaped with percent encoding if need be.
 
-    FILE *f = fopen("pilots.txt", "rb");
+    FILE *f = harness_fopen_input("pilots.txt");
 
     if (!f)
         return;
@@ -298,7 +303,7 @@ void save_pilots()
 {
     // unix format.
 
-    FILE *f = fopen("pilots.txt", "wb");
+    FILE *f = harness_fopen_output("pilots.txt");
 
     for (int i = 1; i <= 6; ++i)
     {
@@ -565,7 +570,7 @@ void Mission(const char** scene, int16_t *mis)
     char dif;
     int16_t myrand;
 
-    myrand = random_int(5);
+    myrand = world_random(5);
     setbkcolor(8);
     cleardevice();
     setcolor (2);

@@ -1,0 +1,113 @@
+# CLAUDE.md
+
+@AGENTS.md
+
+AGENTS.md (imported above) is the operating manual. VISION.md is the *what* and *why*. The
+implementation plan and its progress live in GitHub Issues: the parent plan is
+[#1](https://github.com/ericlimer/chopper258/issues/1), with one sub-issue per phase (0–10)
+and blocked-by links following the dependency spine. Update the phase issue, not a file.
+
+**This repo is a fork of `loadzero/chopper258`.** `gh` defaults PRs to the upstream repo. Always
+pass `--repo ericlimer/chopper258` to `gh pr` / `gh issue`, and `--base master` to
+`gh pr create`. Push only to `origin`.
+
+## Sanity check before and after any change
+
+```bash
+make && make test && make test-text
+```
+
+All three must be green. If `make test` prints `DIVERGENCE at tick N`, that is a real
+regression: start at that tick.
+
+## Command reference
+
+```bash
+make                 # build bin/chopper258
+make test            # replay all tests/golden/*.rec, diff both digest channels
+make asan            # sanitizer build (no -DNDEBUG) + run the golden suite under it
+make test-text       # unit-test the text engine against real font data (headless)
+make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
+./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
+./bin/chopper258                                 # play normally (paced, no recording)
+./bin/chopper258 --debug                         # play with dev toggles (p=palette, c=bkcolor)
+```
+
+In-mission keys now: **Esc** = pause (Resume / Abort Sortie); **Abort** ends the sortie as
+a full loss through `MissionResults`. Quitting the whole game is still Esc/Q at the roster.
+
+## Learnings & gotchas
+
+Things that are non-obvious and already bit us once:
+
+1. **`gettime()` now reads the virtual clock in *every* mode** (not just replay).
+   Deliberate: mission duration / `CalcDif` is now sum-of-nominal-delays, not wall
+   time, so it's reproducible. Minor observable change to normal play.
+2. **`Shutdown()` was a bare `exit(1)`** and every recording ends with the player
+   quitting (Esc/Q → `Shutdown`). It now calls `harness_finish()` first so a
+   headless replay exits with its real pass/fail status. `mainquit` is dead code —
+   the only way out of the top loop is `Shutdown`.
+3. **`Roster()` (pilot select) busy-waits on `keypressed()` with no `delay()`.**
+   Recordings show huge `kp_calls` counts (100k+) whenever the player sits on that
+   screen. This is faithful original behavior, **not** a bug or a runaway.
+4. **Every mission (including practice) dumps you back into `Roster` next loop.**
+   `ResetVars()` sets `free_ = false`, and the second `TitleScreen()` call skips
+   its menu (`firstgo == 13`) but still runs `Roster`. So recordings naturally end
+   at the pilot-select screen — quit there with Esc/Q. **Quit in-game, never by
+   closing the SDL window** (window close = `SDL_QUIT` → exit on the main thread →
+   possibly truncated recording).
+5. **Mission selection is seedable.** You choose difficulty 1–4, then `rng_world`
+   picks one of that bucket's five. It's the first RNG draw, so `--seed` fully
+   determines it (table in `tests/README.md`).
+6. **Gameplay has no RNG.** All three `random_int` sites were campaign/selection
+   (world stream). `rng_play` is seeded and ready but currently unused by ported
+   code — that's expected, not an omission.
+7. **RNG implementation changed** (`rand()` → xorshift64), so generated values
+   differ from upstream `master`. Fine — `master` was `time()`-seeded and
+   non-reproducible anyway.
+8. **The sim digest must never hash a pointer.** `hole.image[]` holds per-process
+   `malloc` addresses; only crater geometry is hashed (`game/harness_state.h`).
+9. **macOS ASan has no leak detection** — don't pass `ASAN_OPTIONS=detect_leaks=1`
+   (it aborts). `make asan` is configured correctly.
+10. **`pilots.txt` was uncaptured external state** (roster save). `Roster()` only
+    exits on Enter when the chosen pilot is `"alive"`, and every recording
+    rewrites the file via `Save()`, so a mission recorded against one roster
+    couldn't replay against a later one — `Roster` spun forever and the replay
+    exhausted its input before Main (`replayed 0 ticks`). Fixed by routing the
+    roster read/write through `harness_fopen_input/output`: record and replay use
+    the built-in **default roster** and never persist (`/dev/null`); normal play
+    is untouched. **Lesson: any file/network/env the sim reads is external state
+    the harness must control — audit for more before trusting a new golden path.**
+    (`pilots.txt` is now gitignored.)
+11. **Pause must freeze the *virtual* clock, not just the render.** The digest is one
+    tick per `Main()` loop; `Pause()` runs mid-tick and emits no ticks, so it is invisible
+    to the sim trail *as long as it advances no game state*. The trap is the clock:
+    `gettime()`/`CalcTime()` derive mission pass/fail from summed `delay()` time (learning 1),
+    so a pause loop that calls `delay()` would silently change outcomes. `Pause()` therefore
+    uses **zero** `delay()`/`udelay()` and busy-waits on `keypressed()` like `Roster()` does.
+    On resume it restores the framebuffer (`screen_save`/`screen_restore`) because terrain is
+    only redrawn on screen change — a paused overlay would otherwise leave a hole.
+12. **`P` (ASCII 80) == the down-arrow scancode.** In `Input()` 80 is handled as `'2'/80`
+    (down) before any `'P'`; in `Input2()`/`ManCheck()` there was no down case, so 80 fell
+    into `case 'p':case 'P'`. That made "down while parachuting" secretly open the (no-op)
+    pause. Don't bind anything meaningful to `p`/`P` in the post-eject handlers — pause is on
+    **Esc**. (This is also why `p`≠pause: `practice.rec` records a legacy `p`=palette press.)
+13. **HUD text IS terrain — so a HUD's home is a design decision, not a cosmetic one.**
+    Because collision is `getpixel()>0` on the framebuffer (fact 1) and `write_str` stamps
+    color-3 glyphs (and blanks each cell to 0 first), any HUD text is solid, collidable, and
+    even bomb-erasable (but never crater-captured — `RememberHole` is gated on color **1**).
+    The bottom strip works only because the goldens baked in the original readout's *exact*,
+    ammo-digit-dependent footprint; widening it perturbs the sim (mission8/practice measurably).
+    **The answer is row 1 (y0-7)** — above the flight ceiling AND above everything drawn, so it's
+    collision-dead for entities and the reservation lives on the *entities*, not the terrain (no
+    map ever has to keep ground under it). Two things bit us on the way:
+    - **Row 2 (y8-15) is NOT safe:** tall buildings reach into it, and the HUD's cell-clear carves
+      their tops → a real sim change that ended missions early. Clamping entities didn't fix it
+      (it was buildings, not entities). Only row 1 is above the tallest structures.
+    - **Plane and cruise had NO ceiling clamp** (everything else clamps at y>=15). Unclamped, they
+      climb into a top HUD and bounce on it as terrain — a runaway (test mission8 hit 359k ticks).
+      Clamp them at y>=15 like the rest; the other four entities are untouched.
+    Result: the row-1 HUD is a **frame-only** change (all 4 goldens sim byte-identical). Bombs
+    fired straight up can still detonate on it — deterministic, color-3 so never crater-captured;
+    that is the HUD-as-terrain charm, now harmless. (Phase 1 detail: issue #3.)
+

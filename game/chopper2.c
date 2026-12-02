@@ -17,6 +17,7 @@
 #include <math.h>
 
 #include "base/turbo.h"
+#include "base/harness.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -266,6 +267,7 @@ void ToggleMouse();
 #include "missiona.h"
 #include "title.h"
 #include "terrain.h"
+#include "harness_state.h"
 
 void GraphicStartUp()
 {
@@ -566,11 +568,28 @@ void dostatus()
     } // ( of case )
 
     if (eject > 0) dostatus2();
-    if ((status < 1) && (status != -7)) 
+    if ((status < 1) && (status != -7))
     {
         status = -7;
         Crash();
     }
+}
+
+// ( Phase 1 HUD: the two munitions the original HUD never showed, in the top
+//   row (y0-7). That row is above the flight ceiling (y>=15 on every flier,
+//   plane/cruise newly clamped), so nothing lands or rests on it -- unlike the
+//   bottom strip it never acts as terrain and imposes no level-gen constraint.
+//   Row 2 (y8-15) is NOT usable: tall buildings reach into it and the cell-clear
+//   would carve their tops (a real sim change). Bombs fired straight up can still
+//   detonate on this row -- deterministic, and never crater-captured (color 3).
+//   Placed at col 28 so the left of the row stays free for the transient
+//   messages. Draw-only; redrawn every tick so it survives screen repaints. )
+void DrawTopHud()
+{
+    char buf[48];
+    snprintf(buf, sizeof buf, "MSL:%-2d NUK:%-2d", ammo2, ammo3);
+    gotoxy(28,1);
+    write_str(buf);
 }
 
 void Speeds()
@@ -623,8 +642,8 @@ void Input()
 
               break;
              
-     case 'p': nextpalette(); break;
-     case 'c': nextbkcolor(); break;
+     case 'p': if (harness_is_debug()) nextpalette(); break;   // ( dev-only palette cycle )
+     case 'c': if (harness_is_debug()) nextbkcolor(); break;   // ( dev-only bkcolor cycle )
      case 's':case 'S' : Speeds(); break;
      case 'x':case 'X' : CheckSound(); break;
      case 't':case 'T' : ToggleMouse(); break;
@@ -676,8 +695,8 @@ void Input()
              gotoxy(34,23);
              writeln_u16_str(ammo," ");
          }
-              break; 
-     case 27:  Shutdown(); break;
+              break;
+     case 27:  Pause(); break;   // ( Esc pauses now; quitting is Abort-from-pause )
      case 'e': case 'E': case 60:
           dostatus();
           ammo = 10;
@@ -753,8 +772,8 @@ void Input()
      case 'f': gotoxy (1,1); writeln_str_i32_str("Memory Avail. : ",memavail(),"   "); break;
      case 59: case 'g':case 'G':
      switch (landed) {
-                  case 0 : landed = 1; gotoxy (29,1); writeln_str("gear DOWN"); break;
-                  case 1: case 2: landed = 0; gotoxy (29,1); writeln_str("gear UP  "); break;
+                  case 0 : landed = 1; break;   // ( gear down; indicator moved off the HUD )
+                  case 1: case 2: landed = 0; break;   // ( gear up )
            }
      break;
 
@@ -835,7 +854,7 @@ void MoveHeli()
         man.x = x+7;
         man.y = y-2;
     }
-    if (y < 15) 
+    if (y < 15)   // ( original ceiling; the top HUD row (y0-7) sits above this )
     {
         y =  15;
         yv = 0;
@@ -1034,9 +1053,6 @@ void Doscreen()
      }
      if (building[11]) DrawGoodGun (237,153);
      if (building[1]) DrawBase();
-     gotoxy (29,1);
-     if (landed == 0) writeln_str("gear UP  ");
-     else writeln_str("gear DOWN");
      break;
 
    case 4 : DrawGround4(); break;
@@ -1134,9 +1150,6 @@ void Doscreen()
   case 15 :
     DrawGround15();
     if (building[10]) DrawBase();
-    gotoxy (29,1);
-    if (landed == 0) writeln_str("gear UP  ");
-    else writeln_str("gear DOWN");
    break;
   case 16 :
     DrawGround16();
@@ -1323,12 +1336,12 @@ void ManCheck()  // ( man in air (not soldier) )
     if ((man.time > 20) && (man.yv > 1)) man.yv = 1;
     man.x = man.x + man.xv;
     man.y = man.y + man.yv;
-    if (man.y < 15) 
+    if (man.y < 15)
     {
         man.y = 15;
         man.yv = 0;
     }
-    if (man.time < 21) 
+    if (man.time < 21)
     {
         if (abs_f64(man.xv) > 0.1) 
         {
@@ -1431,8 +1444,7 @@ void ManCheck()  // ( man in air (not soldier) )
                     writeln_u16_str(ammo," ");
                 }
                 break;
-            case 27 : Shutdown(); break;
-            case 'p':case 'P' : Pause(); break;
+            case 27 : Pause(); break;   // ( Esc pauses; 'P'==down-arrow(80) so pause is not on 'p' here )
             case 's':case 'S' : Speeds(); break;
             case 't':case 'T' : ToggleMouse(); break;
             case 'x':case 'X' : CheckSound(); break;
@@ -1523,8 +1535,7 @@ void Input2() // ( after eject )
                       man.time = -120;
                   }
                   break;
-        case 27 : Shutdown(); break;
-        case 'p':case 'P' : Pause(); break;
+        case 27 : Pause(); break;   // ( Esc pauses; 'P'==down-arrow(80) so pause is not on 'p' here )
         case 's':case 'S' : Speeds(); break;
         case 't':case 'T' : ToggleMouse(); break;
         case 'x':case 'X' : CheckSound(); break;
@@ -1679,7 +1690,13 @@ void DoPlane()
         pl.x = pl.x + pl.xv;
         pl.xv = pl.xv / 1.5;
         pl.y = pl.y + pl.yv+pl.fall;
-        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0)) 
+        if (pl.y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
+        {
+            pl.y = 15;
+            if (pl.yv < 0) pl.yv = 0;
+            if (pl.fall < 0) pl.fall = 0;
+        }
+        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0))
         {
             pl.y = pl.y - 4;
             pl.yv = -pl.yv;
@@ -1902,11 +1919,17 @@ void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2)
     if ((x2 > 320)) x2 = 319;
     if ((y2 > 200)) y2 = 199;
 
-    if (hole.size[hole.total+1] == 1)
+    // F-4: the original guard read hole.size[hole.total+1] with no bound, so at
+    // saturation (hole.total == MaxHoles) it read one past the end of a
+    // MaxHoles+1 element array. Bound it so the last slot we ever touch is
+    // MaxHoles. Also free the 1-byte placeholder ResetVars() put in this slot
+    // before overwriting the pointer -- the original leaked one stub per crater.
+    if ((hole.total < MaxHoles) && (hole.size[hole.total+1] == 1))
     {
         // with hole do
         {
             inc(&hole.total);
+            freemem(hole.image[hole.total], hole.size[hole.total]);
             hole.size[hole.total] = imagesize(x1,y1,x2,y2);
             hole.image[hole.total] = getmem(hole.size[hole.total]);
             getimage(x1,y1,x2,y2, hole.image[hole.total]);
@@ -1981,6 +2004,10 @@ void Main()
 
     while (quit == false)
     {
+        harness_game_tick(); // Phase 0: one sim+frame digest per mission tick
+
+        DrawTopHud(); // Phase 1: expanded munitions readout in the reserved top bar
+
         if ((tank.screen == onscreen) && (tank.alive == true)) DoTank();
         else if (step == 4) DoTank();
 
@@ -2018,7 +2045,7 @@ void Main()
             cruise.y = cruise.y + cruise.yv;
             if (side == 1) putpic (cruise.pic1,cruise.x,cruise.y);
             if (side == 0) putpic (cruise.pic2,cruise.x,cruise.y);
-            if (cruise.y < 10) cruise.yv = 1;
+            if (cruise.y < 15) { cruise.y = 15; cruise.yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
             if (cruise.y > 55) cruise.yv = -1;
             if (cruise.x < 100+(3-onscreen)*320) cruise.yv = 6;
             if ((getdotcolor(cruise.x-1,cruise.y+2) > 0) || (cruise.y > 195)) CruiseCrash();
@@ -2056,8 +2083,6 @@ void Main()
                 writeln_str("Picked Up!             ");
                 gotoxy(34,23);
                 writeln_u16_str(ammo," ");
-                gotoxy (29,1);
-                writeln_str("gear UP  ");
                 dostatus();
                 putpic (blank,round_(man.x),round_(man.y));
                 putpic (blank,round_(man.x),round_(man.y-4));
@@ -2280,6 +2305,7 @@ void* gamecode(void *arg)
         gettime(&time1,&time22,&time3,&time4);
         Main();
         CalcTime();
+        harness_game_tick(); // Phase 0: capture the outcome-deciding CalcDif
         nosound();
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);
