@@ -15,6 +15,7 @@ void bar(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
 void delay(uint16_t ms);
 static void nsleep(int64_t ns);
 void udelay(unsigned us);
+void idle_yield(void);
 char readkey(void);
 _Bool keypressed(void);
 void dec_by(int16_t *v, int16_t amt);

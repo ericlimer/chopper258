@@ -400,6 +400,7 @@ void Roster(int16_t *pilnum, struct pilottype *pil)
        setcolor(0);
        rectangle (15,*pilnum*25,291,25+*pilnum*25); // { erase old one }
    }
+   else idle_yield();  // spare the CPU; paced clock only (#18)
 
    if (t_keyhit == 72) dec(pilnum);
    else if (t_keyhit == 80) inc(pilnum);

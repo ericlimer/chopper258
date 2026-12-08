@@ -37,8 +37,8 @@ static int64_t s_sim_ns = 0;
 // -------------------------------------------------------- input buffers ----
 // keypressed(): we record the total number of calls (the tick bound) and the
 // ordinals at which the result was true (compact -- keys are sparse).
-static uint32_t  s_kp_calls    = 0;   // record: running total; replay: bound
-static uint32_t *s_kp_true     = NULL;
+static uint64_t  s_kp_calls    = 0;   // record: running total; replay: bound
+static uint64_t *s_kp_true     = NULL;
 static size_t    s_kp_true_n   = 0, s_kp_true_cap = 0;
 
 // readkey(): one recorded value per call, in call order.
@@ -46,7 +46,7 @@ static int      *s_rk          = NULL;
 static size_t    s_rk_n        = 0, s_rk_cap = 0;
 
 // replay cursors
-static uint32_t  s_kp_idx        = 0;   // next keypressed ordinal
+static uint64_t  s_kp_idx        = 0;   // next keypressed ordinal
 static size_t    s_kp_true_cur   = 0;
 static size_t    s_rk_idx        = 0;   // next readkey ordinal
 
@@ -71,7 +71,7 @@ static void *xrealloc(void *p, size_t n)
     return q;
 }
 
-static void push_kp_true(uint32_t ord)
+static void push_kp_true(uint64_t ord)
 {
     if (s_kp_true_n == s_kp_true_cap) {
         s_kp_true_cap = s_kp_true_cap ? s_kp_true_cap * 2 : 256;
@@ -139,16 +139,16 @@ static void load_rec(const char *path)
         } else if (strncmp(line, "play ", 5) == 0) {
             s_seed_play = strtoull(line + 5, NULL, 0);
         } else if (strncmp(line, "kp_calls ", 9) == 0) {
-            s_kp_calls = (uint32_t) strtoul(line + 9, NULL, 0);
+            s_kp_calls = strtoull(line + 9, NULL, 0);
         } else if (strncmp(line, "kp_true", 7) == 0) {
             char *p = line + 7;
             while (*p) {
                 while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
                 if (!*p) break;
                 char *end;
-                unsigned long v = strtoul(p, &end, 0);
+                unsigned long long v = strtoull(p, &end, 0);
                 if (end == p) break;
-                push_kp_true((uint32_t) v);
+                push_kp_true((uint64_t) v);
                 p = end;
             }
         } else if (strncmp(line, "rk ", 3) == 0) {
@@ -170,11 +170,11 @@ static void write_rec(void)
     fprintf(f, "CHOPPER258-REC 1\n");
     fprintf(f, "world %llu\n", (unsigned long long) s_seed_world);
     fprintf(f, "play %llu\n",  (unsigned long long) s_seed_play);
-    fprintf(f, "kp_calls %u\n", s_kp_calls);
+    fprintf(f, "kp_calls %llu\n", (unsigned long long) s_kp_calls);
     for (size_t i = 0; i < s_kp_true_n; ) {
         fprintf(f, "kp_true");
         for (size_t j = 0; j < 32 && i < s_kp_true_n; j++, i++)
-            fprintf(f, " %u", s_kp_true[i]);
+            fprintf(f, " %llu", (unsigned long long) s_kp_true[i]);
         fprintf(f, "\n");
     }
     for (size_t i = 0; i < s_rk_n; i++)
@@ -277,7 +277,7 @@ bool harness_keypressed(bool real)
     case REC_OFF:
         return real;
     case REC_RECORD: {
-        uint32_t ord = s_kp_calls++;
+        uint64_t ord = s_kp_calls++;
         if (real) push_kp_true(ord);
         return real;
     }
@@ -287,7 +287,7 @@ bool harness_keypressed(bool real)
             return false;               // (reached only when not headless)
         }
         {
-            uint32_t ord = s_kp_idx++;
+            uint64_t ord = s_kp_idx++;
             if (s_kp_true_cur < s_kp_true_n && s_kp_true[s_kp_true_cur] == ord) {
                 s_kp_true_cur++;
                 return true;
@@ -379,8 +379,8 @@ void harness_finish(int status)
     if (s_rec == REC_RECORD) {
         write_rec();
         write_digest();
-        fprintf(stderr, "harness: recorded %u ticks to %s (+ %s)\n",
-                s_kp_calls, s_rec_path, s_digest_path);
+        fprintf(stderr, "harness: recorded %llu ticks to %s (+ %s)\n",
+                (unsigned long long) s_kp_calls, s_rec_path, s_digest_path);
     } else if (s_rec == REC_REPLAY) {
         if (!s_have_expected) {
             write_digest();
@@ -410,8 +410,9 @@ void harness_finish(int status)
             // Replay ended (usually a recorded Esc/Q) before reproducing every
             // golden tick, or ran past them -- a control-flow divergence.
             fprintf(stderr, "REPLAY FAIL: replayed %zu ticks, golden has %zu "
-                    "[kp %u/%u, rk %zu/%zu]\n",
-                    s_tick, s_dig_n, s_kp_idx, s_kp_calls, s_rk_idx, s_rk_n);
+                    "[kp %llu/%llu, rk %zu/%zu]\n",
+                    s_tick, s_dig_n, (unsigned long long) s_kp_idx,
+                    (unsigned long long) s_kp_calls, s_rk_idx, s_rk_n);
             status = 1;
         } else {
             fprintf(stderr, "REPLAY OK: %zu ticks matched\n", s_tick);

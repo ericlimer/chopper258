@@ -194,6 +194,17 @@ void udelay(unsigned us)
         nsleep(ns);
 }
 
+// Give the CPU back inside a keypressed() busy-wait (Pause, Roster). Unlike
+// udelay() this does NOT advance the virtual clock, so a paused mission's timer
+// stays frozen (CLAUDE.md gotcha 11). It only sleeps when the clock is paced:
+// a recording then logs ~1k keypressed() calls a second instead of tens of
+// millions, and a replay (virtual clock) just counts calls as before (#18).
+void idle_yield(void)
+{
+    if (!harness_clock_is_virtual())
+        nsleep(1000000);
+}
+
 // Reads a character from the keyboard buffer. (blocking)
 //
 // There is some special handling around special keys.
