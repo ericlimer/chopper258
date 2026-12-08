@@ -912,6 +912,10 @@ void writeln_str_i32_str(const char *v1, int v2, const char *v3)
 
 void halt()
 {
+    // halt() is reachable mid-replay (Esc at a briefing's Wait()). Let the
+    // harness check the replay first, as Shutdown() does; otherwise a headless
+    // replay that never reached the mission exits 0 and reads as a PASS.
+    harness_finish(0);
     exit(0);
 }
 

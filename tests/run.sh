@@ -5,13 +5,14 @@
 # Replays every recorded golden headless and diffs BOTH digest channels (the sim
 # digest, which must never change during a refactor, and the frame digest). Exits
 # non-zero on the first divergence in any golden, printing the tick where it
-# happened. Set BIN to point at a specific binary (the asan target does this).
+# happened. Set BIN to point at a specific binary (the asan target does this),
+# and GOLDEN_DIR to replay a different directory (tests/selfcheck.sh does this).
 #
 set -u
 
 BIN="${BIN:-./bin/chopper258}"
 here="$(cd "$(dirname "$0")" && pwd)"
-golden_dir="$here/golden"
+golden_dir="${GOLDEN_DIR:-$here/golden}"
 
 if [ ! -x "$BIN" ]; then
     echo "run.sh: binary not found or not executable: $BIN" >&2
@@ -48,7 +49,10 @@ for rec in "${recs[@]}"; do
         continue
     fi
 
-    if "$BIN" --headless --replay "$rec" >/dev/null 2>"$errf"; then
+    # PASS needs exit 0 AND the harness's own verdict. An exit path that skips
+    # harness_finish() would otherwise exit 0 having checked nothing.
+    if "$BIN" --headless --replay "$rec" >/dev/null 2>"$errf" \
+       && grep -q '^REPLAY OK' "$errf"; then
         echo "PASS $name  ($(grep -oE '[0-9]+ ticks' "$errf" | head -1))"
     else
         echo "FAIL $name"
