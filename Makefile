@@ -59,7 +59,8 @@ SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
-              -fno-omit-frame-pointer -fsanitize=address,undefined
+              -fno-omit-frame-pointer -fsanitize=address,undefined \
+              -fno-sanitize-recover=undefined
 
 test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
