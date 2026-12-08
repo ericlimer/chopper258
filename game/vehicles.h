@@ -173,6 +173,7 @@ void Pause()
                 case 27: running = false; break;                        // ( Esc = Resume )
             }
         }
+        else idle_yield();         // ( spare the CPU; the sim clock stays frozen )
     }
 
     screen_restore();

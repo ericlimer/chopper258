@@ -32,6 +32,7 @@ uint16_t imagesize(int16_t x1, int16_t y1, int16_t x2, int16_t y2);
 void plot_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t c);
 void udelay(unsigned us);
 void delay(uint16_t ms);
+void idle_yield(void);
 char readkey();
 bool keypressed();
 void dec_by(int16_t *v, int16_t amt);
