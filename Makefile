@@ -63,6 +63,7 @@ ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
 
 test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
+	@BIN=./bin/chopper258 bash tests/selfcheck.sh
 
 $(ASAN_BIN): $(SRCS) Makefile
 	gcc $(ASAN_FLAGS) $(IFLAGS) $(SRCS) -o $(ASAN_BIN) $(LDFLAGS)
