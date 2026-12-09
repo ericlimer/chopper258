@@ -22,6 +22,20 @@ channels. On a mismatch it prints the first divergent tick and exits non-zero.
 `make asan` does the same under AddressSanitizer + UBSan (a build without
 `-DNDEBUG`, per finding F-7).
 
+## The terrain snapshot
+
+The goldens only fly over screens 3–11. `tests/terrain.sh` (part of `make test`
+and `make asan`) covers terrain for every screen: `--dump-terrain` draws each
+screen id from −2 to 19 from two fixed graphics start states and prints the
+framebuffer hash plus the graphics state the terrain leaves behind. It is
+diffed against `tests/terrain.expected`, first generated from the original
+hardcoded `DrawGroundN()` functions. Re-baseline it only for a deliberate
+terrain change, and say why in the commit.
+
+Recordings also store a hash of `data/maps/map1.json`; replaying one against a
+different map file fails at once with a message saying so. (Goldens recorded
+before maps were data carry no hash and are not checked.)
+
 ## Recording a golden
 
 Recording is interactive — you play, the harness watches.
