@@ -14,6 +14,7 @@
 #include "base/render.h"
 #include "base/harness.h"
 #include "base/turbo.h"
+#include "game/map.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -23,6 +24,12 @@
 #include <unistd.h>
 #include <assert.h>
 #include <pthread.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 int64_t basenanos; // initted at main
 int frames;
@@ -31,6 +38,8 @@ pthread_t game_thread;
 
 int64_t clocknanos();
 static void run_game_thread();
+static Map *load_world_map(void);
+void game_set_map(const Map *m);   // game/chopper2.c
 
 int main(int argc, char **argv)
 {
@@ -44,6 +53,18 @@ int main(int argc, char **argv)
     }
 
     basenanos = clocknanos();
+
+    Map *map = load_world_map();
+    game_set_map(map);
+    harness_set_map_hash(map_file_hash(map));
+
+    // Terrain snapshot: draw every screen headless, print hashes, exit. No SDL.
+    if (harness_dump_terrain())
+    {
+        font_init();
+        terrain_dump();
+        return 0;
+    }
 
     // Headless: no SDL window, no audio thread. Drive the game thread's entry
     // point directly on this thread; a replay runs to input exhaustion and the
@@ -76,6 +97,41 @@ int main(int argc, char **argv)
         input();
         render();
     }
+}
+
+// Content lives in data/ next to bin/: <exe>/../data, unless --data says otherwise.
+static void default_data_dir(char *out, size_t n)
+{
+    char exe[PATH_MAX] = "";
+#ifdef __APPLE__
+    uint32_t sz = sizeof exe;
+    char raw[PATH_MAX];
+    if (_NSGetExecutablePath(raw, &sz) != 0 || !realpath(raw, exe)) exe[0] = 0;
+#else
+    ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[len > 0 ? len : 0] = 0;
+#endif
+    char *slash = strrchr(exe, '/');
+    if (!slash) { snprintf(out, n, "data"); return; }   // fall back to ./data
+    *slash = 0;
+    snprintf(out, n, "%s/../data", exe);
+}
+
+static Map *load_world_map(void)
+{
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    if (harness_data_dir()) snprintf(dir, sizeof dir, "%s", harness_data_dir());
+    else default_data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/maps/map1.json", dir);
+
+    Map *m = map_load(path, err, sizeof err);
+    if (!m) {
+        fprintf(stderr, "chopper258: cannot load the map: %s\n"
+                        "  (content is read from <exe>/../data; use --data DIR to point elsewhere)\n",
+                err);
+        exit(2);
+    }
+    return m;
 }
 
 static void run_game_thread()

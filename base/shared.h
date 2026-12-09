@@ -33,6 +33,8 @@ void font_init();
 
 // main thread launches the game thread with this entry point
 void* gamecode(void *arg);
+// Terrain snapshot (--dump-terrain): print one hash line per screen id and start state.
+void terrain_dump(void);
 
 // Used by the game thread to change the PC speaker frequency
 // (pushes onto a synth buffer)

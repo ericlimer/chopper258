@@ -27,6 +27,8 @@ make                 # build bin/chopper258
 make test            # replay all tests/golden/*.rec, diff both digest channels
 make asan            # sanitizer build (no -DNDEBUG) + run the golden suite under it
 make test-text       # unit-test the text engine against real font data (headless)
+./bin/chopper258 --dump-terrain                  # print every screen's terrain hash (tests/terrain.expected)
+./bin/chopper258 --data DIR                      # read content from DIR instead of <exe>/../data
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced, no recording)
@@ -110,4 +112,11 @@ Things that are non-obvious and already bit us once:
     Result: the row-1 HUD is a **frame-only** change (all 4 goldens sim byte-identical). Bombs
     fired straight up can still detonate on it — deterministic, color-3 so never crater-captured;
     that is the HUD-as-terrain charm, now harmless. (Phase 1 detail: issue #3.)
-
+14. **Terrain is data, but it is still a draw script on shared state.** `data/maps/map1.json` ops
+    run in order on the global graphics state and nothing resets it between screens except what
+    `Doscreen()` does first. Later code depends on the leaks: screen 12 leaves fill pattern 3 set
+    for `DrawTower()`, screen 0's `settextstyle` sets the font size. Don't "normalise" the ops.
+    The goldens only fly over screens 3–11, so `tests/terrain.sh` (in `make test`) is what proves
+    terrain for the other screens; re-baseline `tests/terrain.expected` only for a deliberate
+    terrain change. The map file is replay input: new recordings store its hash, and a replay
+    against an edited map fails up front (`recorded against a different map file`). (Issue #4.)

@@ -30,6 +30,11 @@ int get_font_size(void)
     return fontsize;
 }
 
+bool font_has_size(int s)
+{
+    return s >= 0 && s < (int) NUMFONTS && fontinfo[s].ptr != NULL;
+}
+
 // Nominal cell height of the current font -- the right vertical step between
 // wrapped lines (individual glyph heights vary; this is the storage height).
 int font_line_height(void)
