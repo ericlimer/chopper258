@@ -2,6 +2,24 @@
   "name": "map1",
   "note": "The original 18-screen strip, transcribed op for op from the DrawGroundN() functions of Chopper Commando 2.58. Ops run in order on shared graphics state; later drawing depends on what they leave behind, so do not tidy them.",
   "screens": [
+    { "id": -1, "west": -2, "east": 0, "note": "Added in Phase 2 with no C changes, to prove the data path. West of the Mark Currie Zone.", "ops": [
+        ["setcolor", 1],
+        ["setfillstyle", 1, 1],
+        ["moveto", 0, 30],
+        ["lineto", 20, 30],
+        ["lineto", 35, 140],
+        ["lineto", 60, 150],
+        ["lineto", 130, 165],
+        ["lineto", 210, 160],
+        ["lineto", 260, 172],
+        ["lineto", 320, 172],
+        ["floodfill", 1, 199, 1],
+        ["setcolor", 2],
+        ["settextstyle", 2, 0, 5],
+        ["outtextxy", 50, 50, "The edge of the world."],
+        ["setcolor", 3],
+        ["outtextxy", 50, 70, "It is smaller than advertised."]
+    ] },
     { "id": 0, "west": -1, "east": 1, "ops": [
         ["setcolor", 2],
         ["settextstyle", 2, 0, 5],

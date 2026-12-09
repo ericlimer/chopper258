@@ -1,5 +1,5 @@
 screen  -2 state A fb dccc398b603b982b color 0 fill 1,1 text 0,0,0 pen 0,0 font 0
-screen  -1 state A fb dccc398b603b982b color 0 fill 1,1 text 0,0,0 pen 0,0 font 0
+screen  -1 state A fb b14a552019ffd740 color 3 fill 1,1 text 2,0,5 pen 320,172 font 5
 screen   0 state A fb c84e89f9db2d1e90 color 3 fill 1,1 text 2,0,5 pen 0,0 font 5
 screen   1 state A fb 51c368fdba03a8e3 color 1 fill 1,1 text 0,0,0 pen 320,50 font 0
 screen   2 state A fb b5dda90ff62be3c2 color 1 fill 1,1 text 0,0,0 pen 320,125 font 0
@@ -21,7 +21,7 @@ screen  17 state A fb 53733fa29de7597b color 1 fill 1,1 text 0,0,0 pen 0,106 fon
 screen  18 state A fb dccc398b603b982b color 0 fill 1,1 text 0,0,0 pen 0,0 font 0
 screen  19 state A fb dccc398b603b982b color 0 fill 1,1 text 0,0,0 pen 0,0 font 0
 screen  -2 state B fb fcdc35725d9a6278 color 3 fill 3,1 text 2,0,5 pen 160,100 font 0
-screen  -1 state B fb fcdc35725d9a6278 color 3 fill 3,1 text 2,0,5 pen 160,100 font 0
+screen  -1 state B fb b14a552019ffd740 color 3 fill 1,1 text 2,0,5 pen 320,172 font 5
 screen   0 state B fb c84e89f9db2d1e90 color 3 fill 3,1 text 2,0,5 pen 160,100 font 5
 screen   1 state B fb a87797ba1b881a74 color 1 fill 3,1 text 2,0,5 pen 320,50 font 0
 screen   2 state B fb c648aae37be3c2bd color 1 fill 3,1 text 2,0,5 pen 320,125 font 0
