@@ -113,7 +113,8 @@ static void draw_line(void *vctx, const char *line, int width, int index)
     if (c->style->align == TEXT_CENTER)      lx = c->x + (c->w - width) / 2;
     else if (c->style->align == TEXT_RIGHT)  lx = c->x + (c->w - width);
 
-    setcolor((uint16_t) c->style->color);
+    if (c->style->color != TEXT_INK_CURRENT)
+        setcolor((uint16_t) c->style->color);
     outtextxy((int16_t) lx, (int16_t) ly, line);
     c->used = ly + c->line_h - c->y;
 }

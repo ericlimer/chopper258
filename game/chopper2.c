@@ -18,6 +18,8 @@
 
 #include "base/turbo.h"
 #include "base/harness.h"
+#include "base/textbox.h"
+#include "base/font.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 

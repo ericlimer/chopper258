@@ -20,9 +20,13 @@
 
 typedef enum { TEXT_LEFT, TEXT_CENTER, TEXT_RIGHT } text_align_t;
 
+// TextStyle.color value meaning "draw in whatever ink is already set" -- for
+// callers like Wait() that cycle the ink themselves between draws.
+#define TEXT_INK_CURRENT (-1)
+
 typedef struct {
     int          font_size;  // settextstyle charsize: 0 (BIOS) or 4/5/6/10 (stroked)
-    int          color;      // CGA ink, 0..3
+    int          color;      // CGA ink, 0..3, or TEXT_INK_CURRENT
     int          leading;    // extra pixels added between lines (may be negative)
     text_align_t align;      // within the box width
 } TextStyle;

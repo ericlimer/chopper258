@@ -30,7 +30,7 @@ bin/base/textbox.c.o: base/textbox.c base/textbox.h base/turbo.h base/font.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/terrain.h game/missions.h \
-	 game/harness_state.h base/harness.h
+	 game/harness_state.h base/harness.h base/textbox.h base/font.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h \
 	base/input.h base/sound.h base/render.h
 
