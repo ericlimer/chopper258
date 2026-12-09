@@ -33,6 +33,19 @@
 #define MaxHoles ((int16_t) 200)
 
 // from missions
+//
+// Two different kinds of cap live in this file; don't conflate them (issue #4).
+//  * POPULATION caps -- how many of a thing can exist: NumofBuildings (building
+//    slots), eheli/deheli[1+10] (enemy helis), MaxSoldiers, MaxBomb, MaxHoles.
+//    These go dynamic with the entity system (Phase 4).
+//  * SCREEN COUNT / map length -- now set by data/maps/map1.json, not by C.
+//    Screen ids are still world positions (game/map.h) until Phase 9.
+//
+// MapBuildings is how many building slots map1 actually uses (1-12, each one
+// tied to a screen hook in Doscreen()). NumofBuildings is the array capacity
+// and may be larger: spare slots stay true ("standing") and are never hashed,
+// so raising it must not move the sim digest (set it to 24 and run make test).
+#define MapBuildings ((int16_t) 12)
 #define NumofBuildings ((int16_t) 12)
 
 struct bombtype {
