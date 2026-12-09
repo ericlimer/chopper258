@@ -8,3 +8,8 @@ from 2.56, with Mark Currie's permission.
   Chopper Commando version 2.58 was written by Jason
 McSweeney by translating the code from Pascal to C
 and published with Mark Currie's permission.
+
+  Third-party code:
+  base/jsmn.h -- jsmn JSON tokenizer, Copyright (c) 2010 Serge
+Zaitsev, MIT license (header kept in the file).
+https://github.com/zserge/jsmn
