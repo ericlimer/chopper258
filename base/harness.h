@@ -40,6 +40,8 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --virtual             force the virtual (instant) clock
 //   --paced               force the paced (real-sleep) clock
 //   --seed    <n>         seed both RNG streams from <n> (record/off only)
+//   --dump-terrain        draw every screen's terrain headless, print a hash
+//                         per screen + start state, and exit (tests/terrain.sh)
 //   <n>                   a bare integer is the render scale (unchanged behavior)
 // Unrecognized args are ignored. Headless implies the virtual clock and replay
 // unless overridden.
@@ -47,6 +49,7 @@ void harness_init_from_args(int argc, char **argv);
 
 bool         harness_is_headless(void);
 bool         harness_is_debug(void);   // --debug: expose developer-only toggles
+bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
 int          harness_renderscale(void);
 rec_mode_t   harness_rec_mode(void);
 clock_mode_t harness_clock_mode(void);

@@ -5,6 +5,18 @@
 
 void turbo_init();
 
+// Snapshot of the Turbo Pascal graphics state that persists between draw calls.
+// Terrain ops leak this state into whatever draws next (Phase 2, issue #4), so
+// the terrain snapshot test records it alongside the framebuffer hash.
+typedef struct {
+    uint16_t color;
+    uint16_t fill_pattern, fill_color;
+    uint16_t text_font, text_direction, text_charsize;
+    int16_t  pen_x, pen_y;
+    int      font_size;
+} GraphicsState;
+void graphics_state_get(GraphicsState *gs);
+
 void cleardevice();
 // Save / restore the full framebuffer (one-slot, non-reentrant). Used by the
 // pause overlay to return to the exact mid-mission frame on Resume.

@@ -45,6 +45,14 @@ int main(int argc, char **argv)
 
     basenanos = clocknanos();
 
+    // Terrain snapshot: draw every screen headless, print hashes, exit. No SDL.
+    if (harness_dump_terrain())
+    {
+        font_init();
+        terrain_dump();
+        return 0;
+    }
+
     // Headless: no SDL window, no audio thread. Drive the game thread's entry
     // point directly on this thread; a replay runs to input exhaustion and the
     // harness exit()s with a pass/fail status.

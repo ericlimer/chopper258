@@ -108,6 +108,19 @@ void setbkcolor(uint16_t c)   { fb.bkcolor = c; }
 void setcolor(uint16_t color) { fb.color = color; }
 static uint16_t getcolor()    { return fb.color; }
 
+void graphics_state_get(GraphicsState *gs)
+{
+    gs->color          = fb.color;
+    gs->fill_pattern   = fillstyle_pattern;
+    gs->fill_color     = fillstyle_color;
+    gs->text_font      = textstyle_font;
+    gs->text_direction = textstyle_direction;
+    gs->text_charsize  = textstyle_charsize;
+    gs->pen_x          = pen_x;
+    gs->pen_y          = pen_y;
+    gs->font_size      = get_font_size();
+}
+
 // Another graphics resetting routine.
 void cleardevice()
 {

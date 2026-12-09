@@ -267,6 +267,25 @@ void ToggleMouse();
 #include "missiona.h"
 #include "title.h"
 #include "terrain.h"
+
+// Draw only the terrain of screen `id` (no mission hooks, no game state).
+static void terrain_snapshot_draw(int16_t id)
+{
+    int16_t a = 0, a2 = 0, a3 = 0, st = 0; double f = 0;
+    switch (id) {
+    case 0: DrawGround0(&a,&a2,&a3,&st,&f); break;
+    case 1: DrawGround1(); break;   case 2: DrawGround2(); break;
+    case 3: DrawGround3(); break;   case 4: DrawGround4(); break;
+    case 5: DrawGround5(); break;   case 6: DrawGround6(); break;
+    case 7: DrawGround7(); break;   case 8: DrawGround8(); break;
+    case 9: DrawGround9(); break;   case 10: DrawGround10(); break;
+    case 11: DrawGround11(); break; case 12: DrawGround12(); break;
+    case 13: DrawGround13(); break; case 14: DrawGround14(); break;
+    case 15: DrawGround15(); break; case 16: DrawGround16(); break;
+    case 17: DrawGround17(); break;
+    }
+}
+#include "terrain_dump.h"
 #include "harness_state.h"
 
 void GraphicStartUp()
