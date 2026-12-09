@@ -28,11 +28,12 @@ bin/base/turbo.c.o: base/turbo.c include/base/turbo_proto.h base/shared.h base/t
 bin/base/harness.c.o: base/harness.c base/harness.h base/shared.h
 bin/base/textbox.c.o: base/textbox.c base/textbox.h base/turbo.h base/font.h
 bin/base/json.c.o: base/json.c base/json.h base/jsmn.h
+bin/game/map.c.o: game/map.c game/map.h base/json.h base/turbo.h base/font.h base/harness.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
-	 game/missiona.h game/title.h game/terrain.h game/terrain_dump.h game/missions.h \
+	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
 	 game/harness_state.h base/harness.h
-bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h \
+bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h \
 	base/input.h base/sound.h base/render.h
 
 bin/chopper258: bin/exe/chopper258.c.o \
@@ -44,6 +45,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 			    bin/base/harness.c.o \
 			    bin/base/textbox.c.o \
 			    bin/base/json.c.o \
+			    bin/game/map.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -59,7 +61,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
-        base/json.c
+        base/json.c game/map.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \

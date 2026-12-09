@@ -1,0 +1,280 @@
+//
+// Map loader and terrain interpreter (Phase 2, issue #4). See game/map.h.
+//
+
+#include "map.h"
+#include "base/json.h"
+#include "base/turbo.h"
+#include "base/font.h"
+#include "base/harness.h"
+
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// The terrain op vocabulary: every primitive the original DrawGroundN()
+// functions used, nothing more. A new op is a C change and needs review.
+typedef enum {
+    OP_SETCOLOR, OP_MOVETO, OP_LINETO, OP_LINE, OP_FLOODFILL,
+    OP_SETFILLSTYLE, OP_SETLINESTYLE, OP_SETTEXTSTYLE, OP_OUTTEXTXY,
+} TerrainOpKind;
+
+typedef struct {
+    const char   *name;
+    TerrainOpKind kind;
+    int           nints;     // integer arguments
+    bool          text;      // followed by one string argument
+} TerrainOpSpec;
+
+static const TerrainOpSpec op_specs[] = {
+    { "setcolor",     OP_SETCOLOR,     1, false },  // color
+    { "moveto",       OP_MOVETO,       2, false },  // x, y
+    { "lineto",       OP_LINETO,       2, false },  // x, y
+    { "line",         OP_LINE,         4, false },  // x1, y1, x2, y2
+    { "floodfill",    OP_FLOODFILL,    3, false },  // x, y, bordercolor
+    { "setfillstyle", OP_SETFILLSTYLE, 2, false },  // pattern, color
+    { "setlinestyle", OP_SETLINESTYLE, 3, false },  // style, pattern, thickness (a no-op, kept for fidelity)
+    { "settextstyle", OP_SETTEXTSTYLE, 3, false },  // font, direction, charsize
+    { "outtextxy",    OP_OUTTEXTXY,    2, true  },  // x, y, "text"
+};
+
+typedef struct {
+    TerrainOpKind kind;
+    int16_t       a[4];
+    char         *text;
+} TerrainOp;
+
+typedef struct {
+    int        id, west, east;
+    TerrainOp *ops;
+    int        nops;
+} MapScreen;
+
+struct Map {
+    MapScreen *screens;
+    int        nscreens;
+    uint64_t   file_hash;
+};
+
+// ------------------------------------------------------------- errors ----
+typedef struct {
+    const char *path;
+    char       *buf;
+    size_t      len;
+} Err;
+
+static bool fail(Err *e, const char *fmt, ...)
+{
+    int n = snprintf(e->buf, e->len, "%s: ", e->path);
+    if (n < 0 || (size_t) n >= e->len) return false;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(e->buf + n, e->len - (size_t) n, fmt, ap);
+    va_end(ap);
+    return false;
+}
+
+// ------------------------------------------------------------ loading ----
+static bool in_range(long v, long lo, long hi) { return v >= lo && v <= hi; }
+
+// Reject values the engine can't draw, so a bad map fails at load, not mid-game.
+static bool check_op(Err *e, int sid, int k, const TerrainOpSpec *sp, const long *a)
+{
+    const char *bad = NULL;
+    switch (sp->kind) {
+    case OP_SETCOLOR:     if (!in_range(a[0], 0, 3)) bad = "color must be 0-3 (strict CGA)"; break;
+    case OP_FLOODFILL:    if (!in_range(a[2], 0, 3)) bad = "border color must be 0-3"; break;
+    case OP_SETFILLSTYLE:
+        if (!in_range(a[0], 0, 3)) bad = "fill pattern must be 0-3";
+        else if (!in_range(a[1], 0, 3)) bad = "fill color must be 0-3";
+        break;
+    case OP_SETTEXTSTYLE: if (!font_has_size((int) a[2])) bad = "no font of that charsize"; break;
+    default: break;
+    }
+    if (bad) return fail(e, "screen %d op %d (%s): %s", sid, k, sp->name, bad);
+    return true;
+}
+
+static bool load_op(Err *e, const Json *j, int node, int sid, int k, TerrainOp *op)
+{
+    if (json_kind(j, node) != JSON_ARRAY || json_len(j, node) < 1)
+        return fail(e, "screen %d op %d: expected [\"name\", args...]", sid, k);
+
+    int name = json_at(j, node, 0);
+    const TerrainOpSpec *sp = NULL;
+    for (size_t i = 0; i < sizeof op_specs / sizeof op_specs[0]; i++)
+        if (json_eq(j, name, op_specs[i].name)) sp = &op_specs[i];
+    if (!sp) return fail(e, "screen %d op %d: unknown op", sid, k);
+
+    int want = 1 + sp->nints + (sp->text ? 1 : 0);
+    if (json_len(j, node) != want)
+        return fail(e, "screen %d op %d (%s): expected %d argument(s), got %d",
+                    sid, k, sp->name, want - 1, json_len(j, node) - 1);
+
+    long a[4] = { 0 };
+    for (int i = 0; i < sp->nints; i++)
+        if (!json_long(j, json_at(j, node, 1 + i), &a[i]) || !in_range(a[i], INT16_MIN, INT16_MAX))
+            return fail(e, "screen %d op %d (%s): argument %d must be a 16-bit integer",
+                        sid, k, sp->name, i + 1);
+    if (!check_op(e, sid, k, sp, a)) return false;
+
+    op->kind = sp->kind;
+    for (int i = 0; i < 4; i++) op->a[i] = (int16_t) a[i];
+    op->text = NULL;
+    if (sp->text) {
+        op->text = json_strdup(j, json_at(j, node, 1 + sp->nints));
+        if (!op->text)
+            return fail(e, "screen %d op %d (%s): last argument must be a plain ASCII string",
+                        sid, k, sp->name);
+    }
+    return true;
+}
+
+static bool get_int(Err *e, const Json *j, int obj, const char *key, int where, long *out)
+{
+    int v = json_get(j, obj, key);
+    if (v < 0) return fail(e, "screen #%d: missing \"%s\"", where, key);
+    if (!json_long(j, v, out) || !in_range(*out, INT16_MIN, INT16_MAX))
+        return fail(e, "screen #%d: \"%s\" must be a 16-bit integer", where, key);
+    return true;
+}
+
+static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s)
+{
+    if (json_kind(j, node) != JSON_OBJECT)
+        return fail(e, "screen #%d: expected an object", where);
+
+    long id, west, east;
+    if (!get_int(e, j, node, "id", where, &id) ||
+        !get_int(e, j, node, "west", where, &west) ||
+        !get_int(e, j, node, "east", where, &east))
+        return false;
+
+    // Screen ids are still world positions (map.h), so links can't reorder yet.
+    if (west != id - 1 || east != id + 1)
+        return fail(e, "screen %ld: west/east must be %ld/%ld until screens have a "
+                       "world position (Phase 9)", id, id - 1, id + 1);
+
+    int ops = json_get(j, node, "ops");
+    if (json_kind(j, ops) != JSON_ARRAY)
+        return fail(e, "screen %ld: missing \"ops\" array", id);
+
+    s->id = (int) id; s->west = (int) west; s->east = (int) east;
+    s->nops = json_len(j, ops);
+    s->ops = calloc((size_t) (s->nops ? s->nops : 1), sizeof *s->ops);
+    if (!s->ops) return fail(e, "out of memory");
+    for (int k = 0; k < s->nops; k++)
+        if (!load_op(e, j, json_at(j, ops, k), s->id, k, &s->ops[k])) return false;
+    return true;
+}
+
+static char *read_file(const char *path, size_t *len)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return NULL;
+    char *buf = NULL;
+    size_t cap = 0, n = 0, r;
+    do {
+        if (n == cap) {
+            cap = cap ? cap * 2 : 16384;
+            char *nb = realloc(buf, cap + 1);
+            if (!nb) { free(buf); fclose(f); return NULL; }
+            buf = nb;
+        }
+        r = fread(buf + n, 1, cap - n, f);
+        n += r;
+    } while (r > 0);
+    bool err = ferror(f);
+    fclose(f);
+    if (err) { free(buf); return NULL; }
+    buf[n] = 0;
+    *len = n;
+    return buf;
+}
+
+Map *map_load(const char *path, char *errbuf, size_t errlen)
+{
+    Err e = { path, errbuf, errlen };
+    size_t len = 0;
+    char *src = read_file(path, &len);
+    if (!src) { fail(&e, "cannot read map file"); return NULL; }
+
+    char jerr[128];
+    Json *j = json_parse(src, len, jerr, sizeof jerr);
+    if (!j) { fail(&e, "%s", jerr); free(src); return NULL; }
+
+    Map *m = calloc(1, sizeof *m);
+    bool ok = m != NULL;
+    if (!ok) fail(&e, "out of memory");
+
+    int screens = ok ? json_get(j, 0, "screens") : -1;
+    if (ok && (json_kind(j, 0) != JSON_OBJECT || json_kind(j, screens) != JSON_ARRAY))
+        ok = fail(&e, "expected an object with a \"screens\" array");
+
+    if (ok) {
+        m->nscreens = json_len(j, screens);
+        m->screens = calloc((size_t) (m->nscreens ? m->nscreens : 1), sizeof *m->screens);
+        if (!m->screens) ok = fail(&e, "out of memory");
+    }
+    for (int i = 0; ok && i < m->nscreens; i++) {
+        ok = load_screen(&e, j, json_at(j, screens, i), i, &m->screens[i]);
+        for (int k = 0; ok && k < i; k++)
+            if (m->screens[k].id == m->screens[i].id)
+                ok = fail(&e, "screen id %d appears twice", m->screens[i].id);
+    }
+
+    if (ok) m->file_hash = harness_fnv(harness_fnv_init(), src, len);
+    json_free(j);
+    free(src);
+    if (!ok) { map_free(m); return NULL; }
+    return m;
+}
+
+void map_free(Map *m)
+{
+    if (!m) return;
+    for (int i = 0; i < m->nscreens; i++) {
+        for (int k = 0; k < m->screens[i].nops; k++) free(m->screens[i].ops[k].text);
+        free(m->screens[i].ops);
+    }
+    free(m->screens);
+    free(m);
+}
+
+uint64_t map_file_hash(const Map *m) { return m ? m->file_hash : 0; }
+
+// ------------------------------------------------------------ queries ----
+static const MapScreen *find(const Map *m, int id)
+{
+    if (!m) return NULL;
+    for (int i = 0; i < m->nscreens; i++)
+        if (m->screens[i].id == id) return &m->screens[i];
+    return NULL;
+}
+
+int map_east(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->east : id + 1; }
+int map_west(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->west : id - 1; }
+
+// -------------------------------------------------------- interpreter ----
+void map_draw_terrain(const Map *m, int id)
+{
+    const MapScreen *s = find(m, id);
+    if (!s) return;
+    for (int k = 0; k < s->nops; k++) {
+        const TerrainOp *op = &s->ops[k];
+        const int16_t *a = op->a;
+        switch (op->kind) {
+        case OP_SETCOLOR:     setcolor(a[0]); break;
+        case OP_MOVETO:       moveto(a[0], a[1]); break;
+        case OP_LINETO:       lineto(a[0], a[1]); break;
+        case OP_LINE:         line(a[0], a[1], a[2], a[3]); break;
+        case OP_FLOODFILL:    floodfill(a[0], a[1], a[2]); break;
+        case OP_SETFILLSTYLE: setfillstyle(a[0], a[1]); break;
+        case OP_SETLINESTYLE: setlinestyle(a[0], a[1], a[2]); break;
+        case OP_SETTEXTSTYLE: settextstyle(a[0], a[1], a[2]); break;
+        case OP_OUTTEXTXY:    outtextxy(a[0], a[1], op->text); break;
+        }
+    }
+}

@@ -25,6 +25,12 @@ static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
 static clock_mode_t s_clock       = CLK_PACED;
 
+static const char *s_data_dir = NULL;
+
+// Map file hash: record = what this run loaded; replay = what the .rec says.
+static uint64_t s_map_hash      = 0;
+static bool     s_rec_map_known = false;
+
 static char s_rec_path[1024];
 static char s_digest_path[1024];
 
@@ -139,6 +145,9 @@ static void load_rec(const char *path)
             s_seed_world = strtoull(line + 6, NULL, 0);
         } else if (strncmp(line, "play ", 5) == 0) {
             s_seed_play = strtoull(line + 5, NULL, 0);
+        } else if (strncmp(line, "map ", 4) == 0) {
+            s_map_hash = strtoull(line + 4, NULL, 16);
+            s_rec_map_known = true;
         } else if (strncmp(line, "kp_calls ", 9) == 0) {
             s_kp_calls = strtoull(line + 9, NULL, 0);
         } else if (strncmp(line, "kp_true", 7) == 0) {
@@ -171,6 +180,7 @@ static void write_rec(void)
     fprintf(f, "CHOPPER258-REC 1\n");
     fprintf(f, "world %llu\n", (unsigned long long) s_seed_world);
     fprintf(f, "play %llu\n",  (unsigned long long) s_seed_play);
+    fprintf(f, "map %016llx\n", (unsigned long long) s_map_hash);
     fprintf(f, "kp_calls %llu\n", (unsigned long long) s_kp_calls);
     for (size_t i = 0; i < s_kp_true_n; ) {
         fprintf(f, "kp_true");
@@ -212,6 +222,7 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
         else if (strcmp(a, "--record") == 0 && i + 1 < argc) rec = argv[++i];
         else if (strcmp(a, "--replay") == 0 && i + 1 < argc) rep = argv[++i];
+        else if (strcmp(a, "--data")   == 0 && i + 1 < argc) s_data_dir = argv[++i];
         else if (strcmp(a, "--seed")   == 0 && i + 1 < argc) {
             seed_explicit = true; seed_val = strtoull(argv[++i], NULL, 0);
         } else {
@@ -256,6 +267,7 @@ void harness_init_from_args(int argc, char **argv)
 bool         harness_is_headless(void) { return s_headless; }
 bool         harness_is_debug(void)    { return s_debug; }
 bool         harness_dump_terrain(void){ return s_dump_terrain; }
+const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }
 rec_mode_t   harness_rec_mode(void)    { return s_rec; }
 clock_mode_t harness_clock_mode(void)  { return s_clock; }
@@ -424,6 +436,18 @@ void harness_finish(int status)
     }
 
     if (s_headless) exit(status);
+}
+
+// --- content files -------------------------------------------------------
+void harness_set_map_hash(uint64_t hash)
+{
+    if (s_rec == REC_RECORD) { s_map_hash = hash; return; }
+    if (s_rec != REC_REPLAY || !s_rec_map_known || hash == s_map_hash) return;
+    fprintf(stderr, "REPLAY FAIL: %s was recorded against a different map file "
+            "(recorded %016llx, loaded %016llx). The map is part of the input: "
+            "re-record the golden if the map change was intended.\n",
+            s_rec_path, (unsigned long long) s_map_hash, (unsigned long long) hash);
+    exit(1);
 }
 
 // --- external file isolation ---------------------------------------------

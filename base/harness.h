@@ -40,6 +40,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --virtual             force the virtual (instant) clock
 //   --paced               force the paced (real-sleep) clock
 //   --seed    <n>         seed both RNG streams from <n> (record/off only)
+//   --data    <dir>       read content (maps) from <dir> instead of <exe>/../data
 //   --dump-terrain        draw every screen's terrain headless, print a hash
 //                         per screen + start state, and exit (tests/terrain.sh)
 //   <n>                   a bare integer is the render scale (unchanged behavior)
@@ -50,6 +51,7 @@ void harness_init_from_args(int argc, char **argv);
 bool         harness_is_headless(void);
 bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
+const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);
 rec_mode_t   harness_rec_mode(void);
 clock_mode_t harness_clock_mode(void);
@@ -87,6 +89,14 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash);
 
 // Flush record files / print replay summary, then exit(status) if headless.
 void harness_finish(int status);
+
+// --- content files -------------------------------------------------------
+// The map file is external state the sim reads (CLAUDE.md learning 10), and a
+// .rec doesn't contain it. RECORD writes its hash into the .rec; REPLAY compares
+// and, on a mismatch, fails up front naming the map instead of diverging at
+// some confusing tick. Recordings made before maps were data have no hash and
+// are not checked.
+void harness_set_map_hash(uint64_t hash);
 
 // --- external file isolation ---------------------------------------------
 // The game's only external state is pilots.txt (the roster). Roster selection
