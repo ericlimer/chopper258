@@ -27,11 +27,13 @@ bin/base/input.c.o: base/input.c include/base/input_proto.h base/input.h base/sd
 bin/base/turbo.c.o: base/turbo.c include/base/turbo_proto.h base/shared.h base/turbo.h base/font.h base/harness.h
 bin/base/harness.c.o: base/harness.c base/harness.h base/shared.h
 bin/base/textbox.c.o: base/textbox.c base/textbox.h base/turbo.h base/font.h
+bin/base/json.c.o: base/json.c base/json.h base/jsmn.h
+bin/game/map.c.o: game/map.c game/map.h base/json.h base/turbo.h base/font.h base/harness.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
-	 game/missiona.h game/title.h game/terrain.h game/missions.h \
+	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
 	 game/harness_state.h base/harness.h base/textbox.h base/font.h
-bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h \
+bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h \
 	base/input.h base/sound.h base/render.h
 
 bin/chopper258: bin/exe/chopper258.c.o \
@@ -42,6 +44,8 @@ bin/chopper258: bin/exe/chopper258.c.o \
 			    bin/base/turbo.c.o \
 			    bin/base/harness.c.o \
 			    bin/base/textbox.c.o \
+			    bin/base/json.c.o \
+			    bin/game/map.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -56,7 +60,8 @@ bin/chopper258: bin/exe/chopper258.c.o \
 .PHONY: all clean test asan record test-text
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
-        game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c
+        game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
+        base/json.c game/map.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
@@ -66,6 +71,7 @@ ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
 test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
 	@BIN=./bin/chopper258 bash tests/selfcheck.sh
+	@BIN=./bin/chopper258 bash tests/terrain.sh
 
 # Most of the game is headers #included into chopper2.c, so the one-shot ASan
 # build must depend on them too or header edits replay a stale binary (#17).
@@ -76,6 +82,7 @@ $(ASAN_BIN): $(SRCS) $(ASAN_HDRS) Makefile
 
 asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/run.sh
+	@BIN=$(ASAN_BIN) bash tests/terrain.sh
 
 # Record a golden by playing the game. Usage:
 #   make record REC=tests/golden/mission1.rec

@@ -148,9 +148,11 @@ base/               the "Turbo Pascal runtime" — the seam between game and hos
   font.c/fontdata.h CGA font (fontdata.h is 29k lines of generated data — never hand-edit)
   regressor.h       OLS regressor for AUDIO CLOCK SYNC. NOT a test harness — a false friend.
   shared.h          FrameBuffer struct + cross-thread entry points
+  jsmn.h            vendored JSON tokenizer (MIT); json.c/.h is the typed accessor layer over it
 game/               the translated game (headers are #included into chopper2.c, not linked)
   chopper2.c        ~80 globals, main loop, input, collision, screens  (2306 lines)
-  terrain.h         18 hardcoded DrawGroundN() functions            → Phase 2 deletes this
+  map.c/.h          map loader + terrain op interpreter (compiled separately; reads data/maps/)
+  terrain_dump.h    --dump-terrain snapshot of every screen (tests/terrain.sh)
   missiona.h        20 mission briefings at literal pixel coords    → Phase 5
   missions.h        MissionResults(), ExtraPoints(), ranks, stats   → Phase 5
   vehicles.h        MissionSet(), Pause() stub, sprite construction → Phase 5
@@ -158,8 +160,9 @@ game/               the translated game (headers are #included into chopper2.c, 
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
-data/               (Phase 2+) JSON content: maps, missions, entities, text
+data/               JSON content (see data/README.md). Today: maps/map1.json (terrain + links)
 tests/golden/       (Phase 0+) recorded replays + expected digests
+tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 ```
 
 > Naming hazard: `base/regressor.h` is a linear regressor for audio-clock alignment (used only
@@ -238,8 +241,10 @@ See the implementation plan ([#1](https://github.com/ericlimer/chopper258/issues
 
 Targets, not current reality — most of these become true at the phase noted.
 
-**A screen** (Phase 2+): add an entry to `data/maps/<map>.json` with its terrain op list,
-building slots, landing pads, and links. Zero C changes.
+**A screen** (Phase 2+, *true now* for terrain): add an entry to `data/maps/map1.json` with its
+terrain op list and west/east links — see `data/README.md`. Zero C changes. Ids are still world
+positions, so new screens go at the ends of the strip (screen −1 was added this way). Building
+slots, landing pads and warps join the screen entry in Phases 3–5, when something reads them.
 
 **A mission** (Phase 5+): one JSON file — `verb`, `briefing`, `spawns`, `triggers`, `outcomes`,
 `advisory_difficulty`, `reward`. Zero C changes.

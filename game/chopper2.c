@@ -20,6 +20,7 @@
 #include "base/harness.h"
 #include "base/textbox.h"
 #include "base/font.h"
+#include "game/map.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -34,6 +35,19 @@
 #define MaxHoles ((int16_t) 200)
 
 // from missions
+//
+// Two different kinds of cap live in this file; don't conflate them (issue #4).
+//  * POPULATION caps -- how many of a thing can exist: NumofBuildings (building
+//    slots), eheli/deheli[1+10] (enemy helis), MaxSoldiers, MaxBomb, MaxHoles.
+//    These go dynamic with the entity system (Phase 4).
+//  * SCREEN COUNT / map length -- now set by data/maps/map1.json, not by C.
+//    Screen ids are still world positions (game/map.h) until Phase 9.
+//
+// MapBuildings is how many building slots map1 actually uses (1-12, each one
+// tied to a screen hook in Doscreen()). NumofBuildings is the array capacity
+// and may be larger: spare slots stay true ("standing") and are never hashed,
+// so raising it must not move the sim digest (set it to 24 and run make test).
+#define MapBuildings ((int16_t) 12)
 #define NumofBuildings ((int16_t) 12)
 
 struct bombtype {
@@ -268,7 +282,13 @@ void ToggleMouse();
 #include "explode.h"
 #include "missiona.h"
 #include "title.h"
-#include "terrain.h"
+// Terrain is data now (data/maps/map1.json, Phase 2). The map is loaded by the
+// entry point before gamecode() runs and handed over with game_set_map().
+static const Map *world_map;
+void game_set_map(const Map *m) { world_map = m; }
+
+static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
+#include "terrain_dump.h"
 #include "harness_state.h"
 
 void GraphicStartUp()
@@ -1034,18 +1054,29 @@ void Doscreen()
     if (onscreen == 0) setbkcolor(0);
     else setbkcolor(bkcolor);
   
+    map_draw_terrain(world_map, onscreen); // ( terrain is map data now; hooks below stay )
+
     switch (onscreen) {
-   case 0: DrawGround0(&ammo,&ammo2,&ammo3,&status,&fall); break;
-   case 1: DrawGround1(); break;
+   case 0: // ( Mark Currie Zone: its text is map data, the rearm is a screen hook )
+    if (status > 10)
+    {
+      outtextxy (10,130,"So you know both secrets.");
+      outtextxy (10,150, "Go back right for some para-action!");
+      ammo  =  999;
+    }
+    else ammo  =  150;
+    ammo2  =  10;
+    ammo3  =  10;
+    // {  fall  =  -0.2; }
+    if (status < 4) status  =  4;
+    break;
    case 2:
-     DrawGround2();
      if (ammo > 500) // (* if chopper went to MARK CURRIE ZONE then *)
       for (loop = 1; loop <= MaxSoldiers; ++loop)
           soldeject (loop * 5 + 40, -4);
    
      break;
    case 3 :
-     DrawGround3();
      setcolor (3);
      if (cruise.xv == -32)
      {
@@ -1057,9 +1088,7 @@ void Doscreen()
      if (building[1]) DrawBase();
      break;
 
-   case 4 : DrawGround4(); break;
    case 5 :
-     DrawGround5();
      if (eheli[1] == false)
      {
        enemyheli.alive = true;
@@ -1073,7 +1102,6 @@ void Doscreen()
      }
    break;
   case 6 :
-    DrawGround6();
     if (building[2]) DrawTower(); // { enemy boundary marker }
     if (eheli[2] == false)
     {
@@ -1088,20 +1116,14 @@ void Doscreen()
     }
    break;
   case 7 :
-    DrawGround7();
     if (building[3]) DrawBuilding (200,154);
     if (building[12]) putpic(enemy,100,154);
    break;
   case 8 :
-    DrawGround8();
     if (building[4]) DrawRadar (200,128);
     if (building[5]) DrawBuilding (220,139);
    break;
-  case 9 :
-    DrawGround9();
-   break;
   case 10 :
-    DrawGround10();
     if (building[6])
     {
       DrawBuilding (50,139);
@@ -1134,32 +1156,21 @@ void Doscreen()
    break;
   case 11 :
    
-    DrawGround11();
     if (building[8]) DrawBuilding (200,149);
     if (mis == 8)
         if (step == 0) draw (50,174,51,174,2);
    break;
   case 12 :
-    DrawGround12();
     if (building[9]) DrawTower();
    break;
-  case 13 :
-    DrawGround13();
-   break;
-  case 14 :
-    DrawGround14();
-   break;
   case 15 :
-    DrawGround15();
     if (building[10]) DrawBase();
    break;
   case 16 :
-    DrawGround16();
     gotoxy (1,1);
     writeln_str("press \"E\" to exit craft");
    break;
   case 17 :
-   DrawGround17();
    if ((eject > 0) && (man.y > 138))
    {
       man.cond = 4;
@@ -1551,7 +1562,7 @@ void CheckScreen()
     if (enemyheli.alive) enemyheli.x = enemyheli.x - 320;
     if (cruise.alive) cruise.x = cruise.x-320;
     if (pl.alive) pl.x = pl.x-320;
-    inc(&onscreen);
+    onscreen = map_east(world_map, onscreen);
     x = x - 295;
     man.x = 5;
     Doscreen();
@@ -1562,7 +1573,7 @@ void CheckScreen2() // ( going west )
     if (enemyheli.alive) enemyheli.x = enemyheli.x + 320;
     if (cruise.alive) cruise.x = cruise.x+320;
     if (pl.alive) pl.x = pl.x+320;
-    dec(&onscreen);
+    onscreen = map_west(world_map, onscreen);
     x = x + 300;
     man.x = 302;
     Doscreen();

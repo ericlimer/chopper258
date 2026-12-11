@@ -67,7 +67,9 @@ static uint64_t harness_sim_hash(void)
     if (scene) h = harness_fnv(h, scene, strlen(scene));
 
     // status arrays (fully initialized in ResetVars, used ranges are 1-based)
-    for (int i = 1; i <= NumofBuildings; i++) H(building[i]);
+    // building[]: hash the slots the map uses, not the capacity, so raising the
+    // population cap (NumofBuildings) doesn't change the digest.
+    for (int i = 1; i <= MapBuildings; i++) H(building[i]);
     for (int i = 1; i <= 10; i++) { H(deheli[i]); H(eheli[i]); }
 
     // active soldiers
