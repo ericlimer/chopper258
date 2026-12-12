@@ -30,7 +30,8 @@ void outtextxy(int16_t x, int16_t y, const char *s)
     }
 }
 void settextstyle(uint16_t f, uint16_t d, uint16_t c) { (void)f;(void)d;(void)c; }
-void setcolor(uint16_t c) { (void)c; }
+static int setcolor_calls = 0;
+void setcolor(uint16_t c) { (void)c; setcolor_calls++; }
 
 static int failures = 0;
 #define CHECK(cond, msg) do { \
@@ -129,6 +130,19 @@ int main(void)
         int mw = text_measure(fs, "centered");
         CHECK(capn == 1, "single centered line");
         CHECK(cap[0].x == X + (W - mw) / 2, "centered line x is offset by width");
+    }
+
+    // 7. TEXT_INK_CURRENT leaves the caller's ink alone (Wait() cycles it itself)
+    {
+        reset();
+        setcolor_calls = 0;
+        TextStyle st = { 4, TEXT_INK_CURRENT, 0, TEXT_LEFT };
+        text_box(0, 0, 300, 0, &st, "press space key");
+        CHECK(capn == 1, "current-ink text still draws");
+        CHECK(setcolor_calls == 0, "TEXT_INK_CURRENT never calls setcolor");
+        st.color = 2;
+        text_box(0, 0, 300, 0, &st, "press space key");
+        CHECK(setcolor_calls == 1, "an explicit color still calls setcolor");
     }
 
     printf(failures ? "\ntext_selftest: %d FAILURES\n" : "\ntext_selftest: all passed\n",

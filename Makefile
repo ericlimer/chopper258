@@ -32,7 +32,7 @@ bin/game/map.c.o: game/map.c game/map.h base/json.h base/turbo.h base/font.h bas
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
-	 game/harness_state.h base/harness.h
+	 game/harness_state.h base/harness.h base/textbox.h base/font.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h \
 	base/input.h base/sound.h base/render.h
 

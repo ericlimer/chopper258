@@ -5,7 +5,13 @@ void Wait(int16_t x, int16_t y)
     char keyhit = 'q';
 
     do {
-        outtextxy (x-2,y,"press space key");
+        // drawn through the layout engine (Phase 1), in whatever ink the last
+        // pass left set -- same pixels as the old outtextxy (x-2,y,...)
+        {
+            const char *prompt = "press space key";
+            TextStyle st = { get_font_size(), TEXT_INK_CURRENT, 0, TEXT_LEFT };
+            text_box (x-2, y, text_measure (st.font_size, prompt), 0, &st, prompt);
+        }
         inc(&c);
         delay (50);
 
@@ -33,18 +39,20 @@ void MissionSetUp()
 
 void Mission1()
 {
+    // The one briefing on the text layout engine (Phase 1 proof step): a box
+    // and a paragraph instead of a line per literal coordinate. The other 19
+    // wait for Phase 5. Size-4 cells are 16px tall; the original stepped 8.
+    // The title stays a literal: text_box collapses runs of spaces, and the
+    // original's "MISSION  1A" double space is part of the look.
+    static const TextStyle body  = { 4, 2, -8, TEXT_LEFT };
+
     outtextxy (60,20,"MISSION  1A :");
-    setcolor(2);
-    settextstyle (2,0,4);
-    outtextxy (65,35," A large attack is planned against");
-    outtextxy (65,43,"enemy territory. An enemy heli-");
-    outtextxy (65,51,"copter \"P-77\" is currently guard-");
-    outtextxy (65,59,"ing the west side of the enemy");
-    outtextxy (65,67,"territory. Your mission is to");
-    outtextxy (65,75,"destroy the \"P-77\" located 2 miles");
-    outtextxy (65,83,"(2 screens) east of Ocale Base,");
-    outtextxy (65,91,"then return to Ocale Base to con-");
-    outtextxy (65,99,"firm the kill. You have 1 minute.");
+    text_box (65,35,205,96,&body,
+        "A large attack is planned against enemy territory. An enemy "
+        "helicopter \"P-77\" is currently guarding the west side of the "
+        "enemy territory. Your mission is to destroy the \"P-77\" located "
+        "2 miles (2 screens) east of Ocale Base, then return to Ocale Base "
+        "to confirm the kill. You have 1 minute.");
 }
 
 void Mission2()
