@@ -4,6 +4,54 @@ Game content as data (AGENTS.md I-6). The game finds this directory at
 `<exe>/../data` (so `bin/chopper258` reads `data/`), or wherever `--data DIR`
 points.
 
+## `entities/<kind>.json` — what an enemy is
+
+One file per kind, named after it. `flak.json`, the first enemy that is only
+data:
+
+```json
+{
+  "name": "flak",
+  "ai": "emplacement",
+  "identity": {
+    "silhouette": "A sandbag ring with two barrels splayed up into a V.",
+    "movement": "Never moves. Fires at you while you are in range and off to one side.",
+    "sound": "A high pop, then a lower one, on every shot."
+  },
+  "death_text": "Flak gun destroyed.",
+  "sprite": ["3.......3", ".3.....3.", "..3...3..", "...333...",
+             "..33333..", ".2222222.", "222222222"],
+  "tones": [1400, 900],
+  "params": { "hp": 2, "fire_every": 45, "range": 130, "dead_zone": 10, "lead": 140 }
+}
+```
+
+- **`identity`** (required, every kind): the three things that tell it apart
+  without colour (AGENTS.md I-2). Prose, but it is a contract: the sprite,
+  the AI's behaviour and the tones have to back up what it says. The game
+  refuses to start on a kind missing any of the three.
+- **`ai`**: a behaviour registered in `game/entity_game.h` (`ai_registry`).
+  Today: `emplacement` (static, shoots up at the pilot). `legacy` belongs to
+  the five kinds the translated code drives (`soldier`, `cruise`, `tank`,
+  `plane`, `heli`); their files exist for the identity triple and must stay.
+- **`sprite`** (required unless legacy): rows top to bottom, `.` for nothing,
+  `1`-`3` for CGA ink, all rows the same width, up to 32x32. It is drawn into
+  the framebuffer, so it is solid (fact 1): bombs and choppers hit it.
+- **`tones`** (required unless legacy): 1-8 frequencies in Hz, played one
+  per tick through the sound arbiter when the AI makes a noise.
+- **`death_text`** (optional): status-line text when it is destroyed.
+- **`params`** (optional): whole numbers the AI reads. `hp` is hits to kill
+  (a bomb landing on it, or a blast reaching it, costs one). `emplacement`
+  reads `fire_every` (ticks between shots), `range` (pixels to either side),
+  `dead_zone` (no shot when you are this close to straight overhead) and
+  `lead` (percent of the distance to aim past you; `Fire()` lobs short).
+
+A new enemy that behaves like an existing one is a new file and a placement:
+no C. A new behaviour is one AI function plus one `ai_registry` row.
+
+The entity files are replay input, like the map: a recording stores a hash of
+both, and replaying it against edited content fails up front.
+
 ## `maps/map1.json` — the strip
 
 ```json
@@ -36,6 +84,15 @@ Each screen has:
   `{"left": l, "right": r, "top": t, "bottom": b}` rearm zones. Landed on
   (or walked to), with the pilot strictly inside, the chopper rearms. `top` and
   `bottom` are optional; a missing side is unbounded.
+- **`entities`** (optional): enemies placed on the screen, a list of
+  `{"kind": "flak", "x": 205}`. `kind` is a file in `entities/` (below); a
+  data kind or `"heli"`, never the other legacy kinds. `x` is the left edge of
+  the sprite; `y` (optional) is the row its base sits on, and defaults to the
+  ground under its middle. Each one spawns the first time the player reaches
+  the screen in a mission and doesn't come back that mission once destroyed.
+  A screen holds at most 12 live entities (`ENT_SCREEN_BUDGET`), and
+  placements always leave 8 of the pool's 32 slots for paratroopers; a
+  placement past either limit just doesn't appear.
 
 ```json
 { "id": 15, "west": 14, "east": 16,
@@ -93,6 +150,10 @@ Things that will bite you:
 ```bash
 make test
 ```
+
+`tests/entities.sh` runs the entity selftest (the flak gun on screen 12, three
+helicopters at once, the pool, the arbiter) against `tests/entities.expected`,
+and checks that broken entity content is refused at startup.
 
 `tests/terrain.sh` draws every screen and compares it against
 `tests/terrain.expected`, then compares the derived terrain model (heights,

@@ -17,7 +17,7 @@ static struct {
 void snd_request(SoundPriority prio, int hz, double dist)
 {
     if (dist < 0) dist = -dist;
-    if (best.any && (prio > best.prio || (prio == best.prio && dist >= best.dist))) return;
+    if (best.any && ((int) prio > best.prio || ((int) prio == best.prio && dist >= best.dist))) return;
     best.any = true;
     best.prio = prio;
     best.hz = hz;

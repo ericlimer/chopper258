@@ -21,12 +21,24 @@ static void st_check(bool ok, const char *what)
     if (!ok) st_failures++;
 }
 
+// ( Free the crater captures, as gamecode() does after every mission. )
+static bool st_holes;
+static void st_free_holes(void)
+{
+    int16_t k;
+    if (!st_holes) return;
+    for (k = 1; k <= MaxHoles; k++) freemem(hole.image[k], hole.size[k]);
+    st_holes = false;
+}
+
 // ( A mission-shaped start without the title screen: day, level 1, no screen
 //   hooks spawning the legacy heli, chopper hovering at (cx, cy). )
 static void st_mission(int16_t screen, double cx, double cy)
 {
     int16_t k;
+    st_free_holes();
     ResetVars();
+    st_holes = true;
     level = '1';
     ResetVars2();
     mis = 0;
@@ -255,6 +267,7 @@ int entity_selftest(void)
 
     // Pin the end state of the scripted scenarios (the sim digest's own hash).
     printf("digest %016llx\n", (unsigned long long) harness_sim_hash());
+    st_free_holes();
     printf(st_failures ? "entity selftest: %d FAILED\n" : "entity selftest: all passed\n", st_failures);
     return st_failures ? 1 : 0;
 }

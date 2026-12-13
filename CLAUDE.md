@@ -31,6 +31,7 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --dump-terrain-model            # print the derived terrain model + self-checks (tests/terrain_model.expected)
 ./bin/chopper258 --data DIR                      # read content from DIR instead of <exe>/../data
 ./bin/chopper258 --fog                           # play with the (presentation-only) fog layer on
+./bin/chopper258 --entity-selftest               # entity system checks + digest (tests/entities.expected)
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced, no recording)
@@ -134,3 +135,24 @@ Things that are non-obvious and already bit us once:
     did. No golden splashes, so `--dump-terrain-model` proves the data against verbatim copies of the
     old C at 76M probe points. Fog is render-time only (`render.c`), never in `fb`, so it can't touch
     collision or either digest. (Issue #5.)
+16. **The enemy that died is still read.** The original kept one record per vehicle and kept
+    reading it after death (`cruise.xv == -32` means "the base was hit", `pl.yv == -32` revives
+    the plane for scoring, and the sim digest hashes every field of all four). So the tank,
+    cruise, plane and legacy heli are *permanent* pool slots (`EF_LEGACY`), never freed, and
+    `ResetVars()` resets only the fields it always did. Everything else (soldiers, data kinds,
+    extra helis) is freed per mission. Two more traps from the same migration:
+    - **Soldier order is behaviour.** `DoMen`/`BlowUp`/`Crash` loop `1..totalmen` and call
+      `DeleteMan(loop)` mid-loop, so the next soldier slides into `loop` and is skipped (or
+      re-tested). The pool keeps spawn order and shifts it on free, and `SOLD(n)` re-fetches
+      the n-th soldier on every access. Don't cache a soldier pointer across a `DeleteMan`.
+    - **The tank and cruise missile were `int16_t`.** They're doubles in the entity now; every
+      write goes through `i16()` to keep the wrap, and the digest hashes them as int16.
+    The goldens stay byte-identical only because data kinds are spawned lazily (first visit to
+    their screen) and hashed only once spawned: none of them visit 12 or 14. **Placing an
+    entity on a screen a golden flies over changes its sim digest** -- that's a content
+    change, re-record, don't re-baseline. (Issue #6.)
+17. **More than one heli means they can kill each other.** They all chase the pilot, so without
+    the separation nudge in `MoveEnemyHeli` (which only fires when another heli is within
+    16x12 px, so a lone heli is untouched) one clips another and each death blast (~40 px)
+    takes the next. Their shells also down each other: `BomCrash` never asked whose bomb it
+    was. That is the original's rule, kept; `tests/entities.expected` pins what it does.

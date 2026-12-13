@@ -148,6 +148,7 @@ base/               the "Turbo Pascal runtime" — the seam between game and hos
   sound.c           single-channel PC speaker synth
   font.c/fontdata.h CGA font (fontdata.h is 29k lines of generated data — never hand-edit)
   regressor.h       OLS regressor for AUDIO CLOCK SYNC. NOT a test harness — a false friend.
+  sound_arbiter.c/.h  one speaker, many sources: per-tick priority pick (Phase 4)
   shared.h          FrameBuffer struct + cross-thread entry points
   jsmn.h            vendored JSON tokenizer (MIT); json.c/.h is the typed accessor layer over it
 game/               the translated game (headers are #included into chopper2.c, not linked)
@@ -156,6 +157,10 @@ game/               the translated game (headers are #included into chopper2.c, 
   terrain_dump.h    --dump-terrain snapshot of every screen (tests/terrain.sh)
   terrain_model.c/.h  semantic terrain model: ground height, landable, buildable, water, pads
   terrain_model_dump.c  --dump-terrain-model + checks against the legacy splash/pad rules
+  entity.c/.h       the 32-slot entity pool (spawn order kept; legacy slots never freed)
+  entity_def.c/.h   entity kinds loaded from data/entities/ (identity triple required)
+  entity_game.h     AI registry, map placements, generic hooks for data kinds
+  entity_selftest.h --entity-selftest: headless checks of the entity paths (tests/entities.sh)
   missiona.h        20 mission briefings at literal pixel coords    → Phase 5
   missions.h        MissionResults(), ExtraPoints(), ranks, stats   → Phase 5
   vehicles.h        MissionSet(), Pause() stub, sprite construction → Phase 5
@@ -163,10 +168,12 @@ game/               the translated game (headers are #included into chopper2.c, 
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
-data/               JSON content (see data/README.md). Today: maps/map1.json (terrain + links)
+data/               JSON content (see data/README.md): maps/map1.json (terrain, links, placements),
+                    entities/*.json (one file per entity kind)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
+tests/entities.*    entity selftest output + bad-content refusals
 ```
 
 > Naming hazard: `base/regressor.h` is a linear regressor for audio-clock alignment (used only
@@ -200,17 +207,17 @@ as approximate and confirm before you cut.
 | 2 | **Arrays are 1-based** and sized `[1+N]`, a Pascal artifact. Index 0 is usually unused and often uninitialized. | throughout |
 | 3 | **`man` tracks the chopper when not ejected**, so screen transitions test `man.x`, not `x`. | `chopper2.c` (~2070, ~833) |
 | 4 | **A mission lives in four places**: briefing (`missiona.h`), spawn config (`MissionSet()`), per-screen hooks (`Doscreen()` switch), outcome (`MissionResults()`). Adding one today means editing four switches. | `vehicles.h`, `chopper2.c` (~1016), `missions.h` (~445) |
-| 5 | **Only one enemy heli, one cruise missile, one tank, one plane** exist at a time. 25-slot soldier array. Not additive — see Phase 4. | `chopper2.c` (~137–208) |
+| 5 | **Every enemy is an entity in one 32-slot pool** (`game/entity.h`). Any number of helicopters can fly at once; the tank, cruise missile, plane and the *legacy* heli are permanent slots because the game reads their fields after they die (`cruise.xv == -32` = base hit). Soldiers are walked by ordinal (`SOLD(n)`): delete one and the next slides into its index, which the translated loops rely on. Legacy kinds still run at their original place in the tick; only data kinds go through the generic loop. | `game/entity.h`, `game/entity_game.h` |
 | 6 | **Wall-clock time decides mission outcomes.** `CalcTime()` diffs real `gettimeofday`-class time; mission 1 gates on `timedif <= 60` (`missions.h` ~482), mission 6 on `CalcDif < 120` (`chopper2.c` ~1665, *not* missions.h). Phase 0 needs a virtual clock. | `chopper2.c` (~1605, ~1665), `missions.h` (~482) |
 | 7 | **`delay()` is a real `nanosleep`**, and `BlowUp()` calls `udelay()` *inside* the explosion loop. Sim and presentation are coupled. | `turbo.c` (~155), `explode.h` (~15) |
 | 8 | **Input is consumed at arbitrary points per tick** and how much arrives depends on real-time key repeat. Record/replay at the `keypressed()`/`readkey()` call ordinal, never at a timestamp. | `base/input.c`, `turbo.c` (~186) |
 | 9 | **Craters store captured pixels**, 200 slots, with a one-past-the-end read at saturation and a small leak per crater. Phase 0 fixes both; Phase 8 deletes the system. | `chopper2.c` (~1898, ~1905, ~340) |
 | 10 | **`level` is entangled in four ways**, not just scoring: score multiplier, eject penalty, **enemy fire cadence**, and ammo counts at four sites. | `missions.h` (~1395–1399), `chopper2.c` (~385, ~989, ~1625, ~2049, ~2075) |
 | 11 | **`p` is already bound** to `nextpalette()` and `c` to `nextbkcolor()`; `Esc` calls `Shutdown()` immediately. `Pause()` is only reachable after ejecting. | `chopper2.c` (~626, ~680), `vehicles.h` (~128) |
-| 12 | **Compile-time caps are baked into array sizes**, and they are two *different* limits: entity population (`Buildingtype[1+12]` = building count, `eheli[1+10]` = enemy-heli count) and screen count / map length (the hole screen index and per-screen tables). Don't conflate them — populations go dynamic with the entity system (Phase 4), screen counts with arbitrary map length (Phase 9). | `chopper2.c` (`Buildingtype` ~61, `eheli` ~137) |
+| 12 | **Compile-time caps are baked into array sizes**, and they are two *different* limits: entity population (`Buildingtype[1+12]` = building count; `eheli[1+10]`/`deheli` are now only the legacy screen hooks' mission flags — helis themselves are pool entities since Phase 4) and screen count / map length (the hole screen index and per-screen tables). Don't conflate them — populations go dynamic with the entity system (Phase 4), screen counts with arbitrary map length (Phase 9). | `chopper2.c` (`Buildingtype` ~61, `eheli` ~137) |
 | 13 | **Screens 0, 16, 17 are secret/warp areas** already. Non-linear topology is not a new concept here. | `chopper2.c` (~1013, ~2121) |
 | 14 | **`getpic`/`putpic` are XOR-ish sprite blits** on packed 2bpp buffers sized by `imagesize()`. Sprite buffers are `int16_t` arrays sized by eyeball (`heli[40+1]`). | `turbo.c`, `chopper2.c` (~197–214) |
-| 15 | **One sound channel.** More entities means sound arbitration, or it gets worse, not better. | `base/sound.c` |
+| 15 | **One sound channel, refereed.** Per-tick noises ask `base/sound_arbiter.h` (player damage > player weapon > nearest enemy > release); the engine is the bed underneath and blocking explosion sweeps aren't arbitrated. New entity sounds go through `snd_request`, never `sound()`. | `base/sound_arbiter.h` |
 | 16 | **Mission text is at literal pixel coordinates.** Writing anything substantial needs the text layout engine first. | `missiona.h` |
 | 17 | **The top-level loop is a clean seam**: `do { Start(); Main(); MissionResults(); Save(); } while(!mainquit)`. The campaign layer wraps it. Don't restructure it. | `chopper2.c` (~2278) |
 | 18 | **Mouse input is stubbed** — every button predicate returns `false`, `SetMousePos`/`HideMouse` are no-ops. All UI, including the future campaign hub, must be keyboard-navigated. | `game/mouse.h` |
@@ -258,8 +265,11 @@ parameterises over screens/targets/text stays data. Adding a predicate or effect
 language needs review; the vocabulary is deliberately small and the answer is usually "make it a
 verb instead."
 
-**An enemy** (Phase 4+): a definition in `data/entities/` plus an AI function registered by
-name. The definition must state silhouette, movement signature, and sound identity (I-2).
+**An enemy** (*true now*): a JSON file in `data/entities/` with the identity triple (silhouette,
+movement, sound — the loader refuses a kind without all three, I-2), a CGA sprite, tones and
+numeric params, then place it on a screen with `"entities"` in the map. Zero C changes if an
+existing AI fits (`emplacement`); a new behaviour is one function plus one row in
+`ai_registry` (`game/entity_game.h`). See `data/README.md`.
 
 **A building** (Phase 8+): a definition with its function (reveal / spawn / repair / …), draw op
 list, damage states, and rebuild cost.

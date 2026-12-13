@@ -21,8 +21,12 @@
 //    they died (cruise.xv == -32 means "the base was hit"), so those four live
 //    in permanent slots for the whole run (game/chopper2.c, "legacy slots").
 //
-// What a kind *is* (its name, AI, draw, death, identity triple, numbers) lives
-// in its definition: game/entity_def.h, loaded from data/entities/*.json.
+// What a kind *is* lives in its definition (game/entity_def.h, loaded from
+// data/entities/*.json): name, identity triple, sprite, tones, numbers. The
+// plan's per-entity `ai`, `draw` and `on_death` are per kind, reached through
+// `kind`: the AI function is looked up by name (game/entity_game.h), drawing is
+// the kind's sprite, and death is one routine for every data kind. Copying
+// three function pointers into 32 slots would buy nothing.
 //
 // Nothing here draws, and nothing here touches the sim digest by itself.
 
