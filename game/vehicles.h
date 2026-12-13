@@ -11,12 +11,13 @@ void MissionSet()
     if (mis == 3) {
         eheli[1] = true;
         eheli[2] = true;
-        enemyheli.alive = true;
-        enemyheli.x = 1500;
-        enemyheli.y = 50;
-        enemyheli.xv = 0;
-        enemyheli.yv = 0;
+        enemyheli->alive = true;
+        enemyheli->x = 1500;
+        enemyheli->y = 50;
+        enemyheli->xv = 0;
+        enemyheli->yv = 0;
         curreheli = 1;
+        enemyheli->tag = 1;
     }
 
   if (mis == 9 || mis == 10 || mis == 12 || mis == 13)
@@ -64,12 +65,13 @@ void MissionSet()
   {
       eheli[1] = true;
       eheli[2] = true;
-      enemyheli.alive = true;
-      enemyheli.x = -600;
-      enemyheli.y = 50;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
+      enemyheli->alive = true;
+      enemyheli->x = -600;
+      enemyheli->y = 50;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
       curreheli = 1;
+      enemyheli->tag = 1;
       pl->alive = true;
       pl->x = 3000;
       if (rand2 < 4) scene = "night";
@@ -105,17 +107,18 @@ void MissionSet()
   if (mis == 20)
   {
       eheli[1] = true;
-      enemyheli.alive = true;
-      enemyheli.x = 600;
-      enemyheli.y = 50;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
+      enemyheli->alive = true;
+      enemyheli->x = 600;
+      enemyheli->y = 50;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
       cruise->alive = true;
       cruise->x = 2000;
       cruise->y = 50;
       cruise->xv = -5;
       cruise->yv = -1;
       curreheli = 1;
+      enemyheli->tag = 1;
       pl->alive = true;
       pl->x = 5000;
       if (rand2 < 4) scene = "night";

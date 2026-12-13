@@ -42,8 +42,9 @@ static uint64_t harness_sim_hash(void)
     H(man.cond); H(man.time); H(man.eject); H(man.screen);
 
     // enemy helicopter
-    H(enemyheli.x); H(enemyheli.y); H(enemyheli.xv); H(enemyheli.yv);
-    H(enemyheli.alive); H(enemyheli.fall); H(curreheli); H(deadheli);
+    H(enemyheli->x); H(enemyheli->y); H(enemyheli->xv); H(enemyheli->yv);
+    { bool fall_ = enemyheli->fall != 0; // (helitype.fall was a bool)
+      H(enemyheli->alive); H(fall_); H(curreheli); H(deadheli); }
 
     // cruise missile (state fields only -- the struct also carries sprite art)
     // (cruisetype kept these as int16_t; the entity stores whole-number doubles)

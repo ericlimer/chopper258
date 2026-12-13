@@ -3,8 +3,11 @@ void dostatus();
 void dostatus2();
 void CheckBuildings();
 
+void HeliDestroyed(Entity *eh);
+
 void BlowUp(double xx, double yy, int16_t ssize)
 {
+    Entity *eh;
     for (looop = 1; looop <= ssize; ++looop)
     {
         if (sounds > 0) sound (60-looop);
@@ -43,16 +46,10 @@ void BlowUp(double xx, double yy, int16_t ssize)
         pl->engine = pl->engine / 3.0;
         if ((pl->hp < 1)) PlCrash();
     }
-    if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) &&
-            (enemyheli.alive)) 
-    {
-        enemyheli.alive=false;
-        inc(&deadheli);
-        deheli[curreheli]= true;
-        curreheli = 0;
-        gotoxy (1,1); writeln_str("Helicopter destroyed.    ");
-        BlowUp(enemyheli.x,enemyheli.y,round_(10+(enemyheli.xv*2)+enemyheli.yv));
-    }
+    FOR_HELIS(eh)
+    if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) &&
+            (eh->alive)) 
+        HeliDestroyed(eh);
     if ((man.x-5 < xx+ssize) && (man.x+15 > xx-ssize) && (man.y-5 < yy+ssize) && (man.y+10 > yy-ssize)) man.cond = 0;
     if ((man.x-15 < xx+ssize) && (man.x+30 > xx-ssize) && (man.y-15<yy+ssize) && (man.y+30>yy-ssize)) 
         man.cond=man.cond-1;

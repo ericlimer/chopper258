@@ -165,7 +165,8 @@ int16_t ammo;       // { bombs }
 int16_t ammo2;      // { missiles }
 int16_t ammo3;      // { big bombs }
 
-struct helitype enemyheli;
+Entity *enemyheli; // ( the legacy heli slot: the one the screen hooks and MissionSet fly.
+                   //   Any number of other helis can share the pool with it now. )
 int16_t bombtotal;
 int16_t totalmen; // { total of onscreen soldiers }
 
@@ -185,7 +186,7 @@ int16_t totalejects;
 //   SOLD(n) = the n-th soldier in spawn order, because the translated loops
 //   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
 static EntityPool ents;
-enum { K_SOLDIER = 1, K_CRUISE, K_TANK, K_PLANE };
+enum { K_SOLDIER = 1, K_CRUISE, K_TANK, K_PLANE, K_HELI };
 static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
 static Entity *sold_at(int16_t n)
 {
@@ -195,11 +196,16 @@ static Entity *sold_at(int16_t n)
 }
 #define SOLD(n) (*sold_at(n))
 
+// ( Every enemy helicopter, legacy slot first, then any others in spawn order.
+//   The original had exactly one, `enemyheli`; each site that read it walks
+//   them all now. Dead helis keep their slot until the mission resets. )
+#define FOR_HELIS(eh) for (int hn_ = 1; ((eh) = ent_nth(&ents, K_HELI, hn_)) != NULL; hn_++)
+
 // ( The legacy slots. The original kept one record per vehicle for the whole
 //   run and kept reading it after the vehicle died, so these are spawned once,
 //   flagged EF_LEGACY, and never freed. ResetVars()/MissionSet() reset exactly
 //   the fields they always reset; the rest carry over, as they always did. )
-extern Entity *cruise, *tank, *pl;
+extern Entity *cruise, *tank, *pl, *enemyheli;
 static Entity *LegacySlot(int16_t kind)
 {
     Entity *e = ent_spawn(&ents, kind);
@@ -212,6 +218,7 @@ static void LegacyInit()
     cruise = LegacySlot(K_CRUISE);
     tank = LegacySlot(K_TANK);
     pl = LegacySlot(K_PLANE);
+    enemyheli = LegacySlot(K_HELI);
 }
 // ( cruisetype's x/y/xv/yv were int16_t: keep their wrap-around when stored in
 //   the entity's doubles. Every value they ever hold is a whole number. )
@@ -409,9 +416,9 @@ void ResetVars()
   bpower = 5;
   ammo2 = 5;
   ammo3 = 5;
-  enemyheli.fall = false;
+  enemyheli->fall = false;
   bombtotal = 0;
-  enemyheli.alive = false;
+  enemyheli->alive = false;
   totalmen = 0;
   damage = 0;
   fall = 0;
@@ -924,9 +931,10 @@ void MoveHeli()
     if ((xv < 0) && (side == 0)) putpic (tHeli2,round_(x),round_(y));
 }
 
-void MoveEnemyHeli()
+void HeliDestroyed(Entity *eh);
+
+void MoveEnemyHeli(Entity *eh)
 {
-    struct helitype *eh = &enemyheli;
 
     // with enemyheli (eh)
     {
@@ -949,26 +957,34 @@ void MoveEnemyHeli()
         putpic (blank,round_(eh->x),round_(eh->y));
         eh->x = eh->x + eh->xv;
         eh->y = eh->y + eh->yv;
-        if (eh->y < 15) enemyheli.y = 15;
+        if (eh->y < 15) eh->y = 15;
         if (eh->xv > 0) putpic (enemyhelipic,round_ (eh->x),round_ (eh->y));
         if (eh->xv <= 0) putpic (enemyheli2pic,round_ (eh->x),round_ (eh->y));
         if ((getdotcolor (round_ (eh->x + 4),round_ (eh->y +1)) > 0) ||
             (getdotcolor (round_ (eh->x + 4),round_ (eh->y -6)) > 0)) 
-            {
-                eh->alive = false;
-                inc(&deadheli);
-                deheli[curreheli]= true;
-                curreheli = 0;
-                gotoxy (1,1);
-                writeln_str("Helicopter destroyed.    ");
-                BlowUp(eh->x,eh->y,round_(10+(eh->xv*2)+eh->yv));
-            }
+                HeliDestroyed(eh);
     } // { with }
 } // ( of MoveEnemyHeli )
+
+// ( The kill sequence MoveEnemyHeli, Crash and BlowUp each spelled out. The
+//   heli marks its own deheli[] number (tag), which is what curreheli always
+//   held while it was the one alive; curreheli still clears for the legacy heli
+//   because the digest and the next screen hook read it. )
+void HeliDestroyed(Entity *eh)
+{
+    eh->alive = false;
+    inc(&deadheli);
+    deheli[eh->tag] = true;
+    if (eh == enemyheli) curreheli = 0;
+    gotoxy (1,1);
+    writeln_str("Helicopter destroyed.    ");
+    BlowUp(eh->x,eh->y,round_(10+(eh->xv*2)+eh->yv));
+}
 
 void Crash()
 {
     int16_t loop,ssize,xx,yy;
+    Entity *eh;
     ssize = 0;
     if (eject == 0) status = -7;
     xx = round_(x);
@@ -1014,15 +1030,9 @@ void Crash()
         tank->alive = false;
         BlowUp (tank->x,tank->y,15);
     }
-    if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) && (enemyheli.alive)) 
-    {
-        enemyheli.alive=false;
-        inc(&deadheli);
-        deheli[curreheli] = true;
-        curreheli = 0;
-        gotoxy (1,1); writeln_str("Helicopter destroyed.    ");
-        BlowUp(enemyheli.x,enemyheli.y,round_(10+(enemyheli.xv*2)+enemyheli.yv));
-    }
+    FOR_HELIS(eh)
+    if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) && (eh->alive)) 
+        HeliDestroyed(eh);
     if ((x < 320) && (x > 0) && (eject > 0)) 
         RememberHole (round_ (x-ssize-10), round_ (y-ssize-10), round_ (x+10+ssize), round_(y+ssize+10));
     gotoxy (1,1);writeln_str("Crash!!               ");
@@ -1121,12 +1131,13 @@ void Doscreen()
    case 5 :
      if (eheli[1] == false)
      {
-       enemyheli.alive = true;
-       enemyheli.xv = 0;
-       enemyheli.yv = 0;
-       enemyheli.y = 168;
-       enemyheli.x = 285;
-       enemyheli.fall = false;
+       enemyheli->alive = true;
+       enemyheli->xv = 0;
+       enemyheli->yv = 0;
+       enemyheli->y = 168;
+       enemyheli->x = 285;
+       enemyheli->fall = false;
+       enemyheli->tag = 1;
        eheli[1] = true;
        curreheli = 1;
      }
@@ -1135,12 +1146,13 @@ void Doscreen()
     if (building[2]) DrawTower(); // { enemy boundary marker }
     if (eheli[2] == false)
     {
-      enemyheli.alive = true;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
-      enemyheli.y = 149;
-      enemyheli.x = 270;
-      enemyheli.fall = false;
+      enemyheli->alive = true;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
+      enemyheli->y = 149;
+      enemyheli->x = 270;
+      enemyheli->fall = false;
+      enemyheli->tag = 2;
       eheli[2] = true;
       curreheli = 2;
     }
@@ -1162,12 +1174,13 @@ void Doscreen()
     if (building[7]) DrawBuilding (250,174);
     if (eheli[3] == false)
     {
-      enemyheli.alive = true;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
-      enemyheli.y = 138;
-      enemyheli.x = 80;
-      enemyheli.fall = false;
+      enemyheli->alive = true;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
+      enemyheli->y = 138;
+      enemyheli->x = 80;
+      enemyheli->fall = false;
+      enemyheli->tag = 2; // ( sic: heli 3 has always reported as heli 2 )
       eheli[3] = true;
       curreheli = 2;
       Entity *s = SoldierSpawn();
@@ -1246,6 +1259,7 @@ void Autopilot()
 
 void Enemyshoot()
 {
+    Entity *eh;
 
     if ((tank->alive) && (tank->screen == onscreen))
         Fire(tank->x,tank->y,man.x,man.y);
@@ -1264,22 +1278,30 @@ void Enemyshoot()
                 }
     }
 
-    if (eject == 0)
+    FOR_HELIS(eh)
     {
-        if ((enemyheli.alive) && (enemyheli.x < 400) && (enemyheli.y < man.y + 14)) 
-            Fire (enemyheli.x+3,enemyheli.y+4,man.x,man.y+5);
+        if (eject == 0)
+        {
+            if ((eh->alive) && (eh->x < 400) && (eh->y < man.y + 14)) 
+                Fire (eh->x+3,eh->y+4,man.x,man.y+5);
+        }
+        else if ((eh->alive) && (eh->x < 400) && (eh->y < man.y + 20)) 
+            Fire (eh->x+3,eh->y-20,man.x,man.y+5);
     }
-    else if ((enemyheli.alive) && (enemyheli.x < 400) && (enemyheli.y < man.y + 20)) 
-        Fire (enemyheli.x+3,enemyheli.y-20,man.x,man.y+5);
     if (mis == 3) 
-        if ((enemyheli.alive) && (enemyheli.x < 250) && (onscreen == 3)) 
-            Fire (enemyheli.x+3,enemyheli.y+8,33,140);
+        FOR_HELIS(eh)
+        if ((eh->alive) && (eh->x < 250) && (onscreen == 3)) 
+            Fire (eh->x+3,eh->y+8,33,140);
     
     switch (onscreen)
     {
         case 3 : 
-            if ((getdotcolor (240,151) == 3) && (enemyheli.alive) && (enemyheli.x < 325) && (enemyheli.x > 20)) 
-                Fire(240,148,enemyheli.x,enemyheli.y);
+            FOR_HELIS(eh) // ( the good gun shoots at the first heli it can see )
+            if ((getdotcolor (240,151) == 3) && (eh->alive) && (eh->x < 325) && (eh->x > 20)) 
+            {
+                Fire(240,148,eh->x,eh->y);
+                break;
+            }
             break;
         case 6 : 
             if (building[2]) 
@@ -1584,7 +1606,8 @@ void Input2() // ( after eject )
 
 void CheckScreen()
 {
-    if (enemyheli.alive) enemyheli.x = enemyheli.x - 320;
+    Entity *eh;
+    FOR_HELIS(eh) if (eh->alive) eh->x = eh->x - 320;
     if (cruise->alive) cruise->x = i16(cruise->x-320);
     if (pl->alive) pl->x = pl->x-320;
     onscreen = map_east(world_map, onscreen);
@@ -1595,7 +1618,8 @@ void CheckScreen()
 
 void CheckScreen2() // ( going west )
 {
-    if (enemyheli.alive) enemyheli.x = enemyheli.x + 320;
+    Entity *eh;
+    FOR_HELIS(eh) if (eh->alive) eh->x = eh->x + 320;
     if (cruise->alive) cruise->x = i16(cruise->x+320);
     if (pl->alive) pl->x = pl->x+320;
     onscreen = map_west(world_map, onscreen);
@@ -1903,11 +1927,11 @@ void DoFree()
                      else write_str ("Destroy the helicopter     ");
                      break;
             case 7  :
-                     if ((enemyheli.alive) && (enemyheli.x > 320))
+                     if ((enemyheli->alive) && (enemyheli->x > 320))
                          write_str ("Go east              ");
                      break;
             case 8  :
-                     if ((enemyheli.alive) && (enemyheli.x < 0))
+                     if ((enemyheli->alive) && (enemyheli->x < 0))
                          write_str ("Go west              ");
                      break;
         }
@@ -2128,7 +2152,7 @@ void Main()
         if (sounds == 2) EngineSounds();
         if ((man.x > 313)) CheckScreen();
         if ((man.x < 1)) CheckScreen2();
-        if (enemyheli.alive) MoveEnemyHeli();
+        { Entity *eh; FOR_HELIS(eh) if (eh->alive) MoveEnemyHeli(eh); }
         inc(&time_);
         if (time_ == 20) Enemyshoot();
         if ((lvl == 1) && (time_ == 35) && (x > 0) && (x < 320)) 
@@ -2170,13 +2194,14 @@ void Main()
             if ((eject == 0) && (y > 150) && (x > 40) && (x < 60) && (step == 0)) 
                 draw (50,174,51,174,2);
         }
-        if ((enemyheli.alive) && (onscreen > 3) && ((onscreen-4) * 320+enemyheli.x < 0) && (time_ == 30) &&
-                ((onscreen-4) * 320+enemyheli.x > -320) && (building[1])) 
+        { Entity *eh; FOR_HELIS(eh)
+        if ((eh->alive) && (onscreen > 3) && ((onscreen-4) * 320+eh->x < 0) && (time_ == 30) &&
+                ((onscreen-4) * 320+eh->x > -320) && (building[1])) 
         {
             // (* if enemyheli is near base and pilot isn't then enemyheli kills base *)
             TextDie (1);  // (* display good base dead *)
             building[1] = false;
-        }
+        } }
         if (onscreen == 17)
         {
             if ((eject > 0) && (man.y > 145) && (man.x > 20) && (man.x < 40)) 

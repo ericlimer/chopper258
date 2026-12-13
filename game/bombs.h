@@ -138,13 +138,14 @@ void BomCrash()
     if ((pl->alive)) 
         if ((pl->x > bomb[counter].x - 21) && (pl->x < bomb[counter].x + 35) && (pl->y < bomb[counter].y + 4)
             && (pl->y > bomb[counter].y -17)) hurtpl();
-    if ((enemyheli.alive) && (enemyheli.fall == false)) 
-        if ((enemyheli.x > bomb[counter].x - 10) && (enemyheli.x < bomb[counter].x + 20) && (enemyheli.y < bomb[counter].y + 20) && (enemyheli.y > bomb[counter].y -7)) 
+    { Entity *eh; FOR_HELIS(eh)
+    if ((eh->alive) && (eh->fall == false)) 
+        if ((eh->x > bomb[counter].x - 10) && (eh->x < bomb[counter].x + 20) && (eh->y < bomb[counter].y + 20) && (eh->y > bomb[counter].y -7)) 
             {
-                enemyheli.fall = true;
-                deheli[curreheli] = true;
-                soldeject (enemyheli.x,enemyheli.y);
-            }
+                eh->fall = true;
+                deheli[eh->tag] = true;
+                soldeject (eh->x,eh->y);
+            } }
     if ((tank->alive) && (onscreen == tank->screen)) 
         if ((tank->x > bomb[counter].x - 3) && (tank->x < bomb[counter].x + 10) && (tank->y < bomb[counter].y + 10)
             && (tank->y > bomb[counter].y - 10)) 
