@@ -51,8 +51,8 @@ static uint64_t harness_sim_hash(void)
     H(cruise->alive); H16(cruise->screen);
 
     // tank (same cruisetype)
-    H(tank.x); H(tank.y); H(tank.xv); H(tank.yv);
-    H(tank.alive); H(tank.screen);
+    H16(tank->x); H16(tank->y); H16(tank->xv); H16(tank->yv);
+    H(tank->alive); H16(tank->screen);
 
     // plane
     H(pl.x); H(pl.y); H(pl.xv); H(pl.yv);

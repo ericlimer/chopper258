@@ -210,7 +210,7 @@ int16_t totalejects;
 //   SOLD(n) = the n-th soldier in spawn order, because the translated loops
 //   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
 static EntityPool ents;
-enum { K_SOLDIER = 1, K_CRUISE };
+enum { K_SOLDIER = 1, K_CRUISE, K_TANK };
 static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
 static Entity *sold_at(int16_t n)
 {
@@ -224,7 +224,7 @@ static Entity *sold_at(int16_t n)
 //   run and kept reading it after the vehicle died, so these are spawned once,
 //   flagged EF_LEGACY, and never freed. ResetVars()/MissionSet() reset exactly
 //   the fields they always reset; the rest carry over, as they always did. )
-extern Entity *cruise;
+extern Entity *cruise, *tank;
 static Entity *LegacySlot(int16_t kind)
 {
     Entity *e = ent_spawn(&ents, kind);
@@ -235,6 +235,7 @@ static void LegacyInit()
 {
     ent_pool_init(&ents);
     cruise = LegacySlot(K_CRUISE);
+    tank = LegacySlot(K_TANK);
 }
 // ( cruisetype's x/y/xv/yv were int16_t: keep their wrap-around when stored in
 //   the entity's doubles. Every value they ever hold is a whole number. )
@@ -255,7 +256,10 @@ int16_t pilnum; // { pilot number }
 struct pilottype pilot;
 
 int16_t enemy[40+1];
-struct cruisetype tank;
+Entity *tank; // ( a legacy slot in ents; was struct cruisetype, like cruise )
+int16_t tankpic1[60+1];
+int16_t tankpic2[60+1];
+int16_t tankblank[60+1];
 
 int16_t heli[40+1];
 int16_t tHeli[40+1];
@@ -441,12 +445,12 @@ void ResetVars()
   status = 4;
   man.cond = 3;
   totalejects = 0;
-  tank.alive = true;
-  tank.screen = 11;
-  tank.x = 150;
-  tank.y = 149;
-  tank.xv = 0;
-  tank.yv = 0;
+  tank->alive = true;
+  tank->screen = 11;
+  tank->x = 150;
+  tank->y = 149;
+  tank->xv = 0;
+  tank->yv = 0;
 
   ent_free_transient(&ents); // ( was sold[1..10].cond := 3 on dead slots; soldiers are freed now )
 
@@ -1028,11 +1032,11 @@ void Crash()
             (cruise->alive)) CruiseCrash();
     if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
             (pl.alive)) PlCrash();
-    if ((tank.x-15 < xx+ssize) && (tank.x + 30 > xx-ssize) && (tank.y-15<yy+ssize)&&(tank.y+30>yy-ssize) &&
-            (tank.alive) && (tank.screen == onscreen)) 
+    if ((tank->x-15 < xx+ssize) && (tank->x + 30 > xx-ssize) && (tank->y-15<yy+ssize)&&(tank->y+30>yy-ssize) &&
+            (tank->alive) && (tank->screen == onscreen)) 
     {
-        tank.alive = false;
-        BlowUp (tank.x,tank.y,15);
+        tank->alive = false;
+        BlowUp (tank->x,tank->y,15);
     }
     if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) && (enemyheli.alive)) 
     {
@@ -1267,8 +1271,8 @@ void Autopilot()
 void Enemyshoot()
 {
 
-    if ((tank.alive) && (tank.screen == onscreen))
-        Fire(tank.x,tank.y,man.x,man.y);
+    if ((tank->alive) && (tank->screen == onscreen))
+        Fire(tank->x,tank->y,man.x,man.y);
 
     for (loop = 1; loop <= totalmen; loop++)
     {
@@ -1791,15 +1795,15 @@ void DoPlane()
 
 void mis19()
 {
-    tank.x = round_(pl.x + 9);
-    tank.y = round_(pl.y + 16);
+    tank->x = i16(round_(pl.x + 9));
+    tank->y = i16(round_(pl.y + 16));
     if ((pl.x < 320) && (pl.x > 0)) 
     {
-        if ((pl.alive)) tank.screen = onscreen;
+        if ((pl.alive)) tank->screen = onscreen;
         if ((pl.fall != 0)) // (* release tank *)
         {
             step = 1;
-            tank.x = tank.x + 5;
+            tank->x = i16(tank->x + 5);
         }
     }
 }
@@ -2010,30 +2014,30 @@ void DoHoles()
 
 void DoTank()
 {
-    if (x > tank.x) tank.xv = 1;
-    if (x < tank.x) tank.xv = -1;
+    if (x > tank->x) tank->xv = 1;
+    if (x < tank->x) tank->xv = -1;
 
     {
-        putpic (tank.blank,tank.x,tank.y);
-        if (tank.xv < 0) 
-            if ((getdotcolor (tank.x-2,tank.y-2) > 0) || (getdotcolor (tank.x-2,tank.y+1) == 0)) 
-                tank.xv = 0;
-        if (tank.xv > 0) 
-            if ((getdotcolor (tank.x+12,tank.y+1) == 0) || (getdotcolor (tank.x+12,tank.y-2) > 0)) 
-                tank.xv = 0;
-        if (getdotcolor (tank.x + 5,tank.y+1) > 0) tank.yv = 0;
-        else tank.yv = 1;
-        if (tank.y > 200) tank.alive = false;
-        tank.x = tank.x + tank.xv;
-        tank.y = tank.y + tank.yv;
+        putpic (tankblank,tank->x,tank->y);
+        if (tank->xv < 0) 
+            if ((getdotcolor (tank->x-2,tank->y-2) > 0) || (getdotcolor (tank->x-2,tank->y+1) == 0)) 
+                tank->xv = 0;
+        if (tank->xv > 0) 
+            if ((getdotcolor (tank->x+12,tank->y+1) == 0) || (getdotcolor (tank->x+12,tank->y-2) > 0)) 
+                tank->xv = 0;
+        if (getdotcolor (tank->x + 5,tank->y+1) > 0) tank->yv = 0;
+        else tank->yv = 1;
+        if (tank->y > 200) tank->alive = false;
+        tank->x = i16(tank->x + tank->xv);
+        tank->y = i16(tank->y + tank->yv);
         if (step == 4) mis19();
 
-        if (abs_i16(tank.x) > 1) 
+        if (abs_i16(tank->x) > 1) 
         {
-            if (side == 1) putpic (tank.pic1,tank.x,tank.y);
-            if (side == 0) putpic (tank.pic2,tank.x,tank.y);
+            if (side == 1) putpic (tankpic1,tank->x,tank->y);
+            if (side == 0) putpic (tankpic2,tank->x,tank->y);
         }
-        else putpic (tank.pic1,tank.x,tank.y);
+        else putpic (tankpic1,tank->x,tank->y);
 
     } // ( of with )
 } // ( of DoTank )
@@ -2064,7 +2068,7 @@ void Main()
 
         DrawTopHud(); // Phase 1: expanded munitions readout in the reserved top bar
 
-        if ((tank.screen == onscreen) && (tank.alive == true)) DoTank();
+        if ((tank->screen == onscreen) && (tank->alive == true)) DoTank();
         else if (step == 4) DoTank();
 
         // ( if side is 1 its now 0, and vice-versa )
@@ -2367,7 +2371,7 @@ void* gamecode(void *arg)
         delay (2000);
         if (pl.yv == -32) pl.alive = true;
         if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise->alive,tank.alive,pl.alive,cruise->xv,step,damage,totalejects,level,HitTotal);
+                cruise->alive,tank->alive,pl.alive,cruise->xv,step,damage,totalejects,level,HitTotal);
         else
             if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
                 Practice3();

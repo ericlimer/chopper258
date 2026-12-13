@@ -206,14 +206,14 @@ void DrawEnemy()
     plot (55,55,3);
     plot (57,55,3);
     plot (59,55,3);
-    getpic (tank.pic1,51,51,60,56);
+    getpic (tankpic1,51,51,60,56);
     draw (53,55,59,55,0);
     plot (52,55,3);
     plot (54,55,3);
     plot (56,55,3);
     plot (58,55,3);
-    getpic (tank.pic2,51,51,60,56);
-    getpic (tank.blank,151,51,160,56);
+    getpic (tankpic2,51,51,60,56);
+    getpic (tankblank,151,51,160,56);
 } 
 
 void DrawHeli()

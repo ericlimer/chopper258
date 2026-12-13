@@ -145,17 +145,17 @@ void BomCrash()
                 deheli[curreheli] = true;
                 soldeject (enemyheli.x,enemyheli.y);
             }
-    if ((tank.alive) && (onscreen == tank.screen)) 
-        if ((tank.x > bomb[counter].x - 3) && (tank.x < bomb[counter].x + 10) && (tank.y < bomb[counter].y + 10)
-            && (tank.y > bomb[counter].y - 10)) 
+    if ((tank->alive) && (onscreen == tank->screen)) 
+        if ((tank->x > bomb[counter].x - 3) && (tank->x < bomb[counter].x + 10) && (tank->y < bomb[counter].y + 10)
+            && (tank->y > bomb[counter].y - 10)) 
             {
-                tank.alive = false;
-                tank.screen = 16;
-                BlowUp (tank.x+5,tank.y-2,10);
+                tank->alive = false;
+                tank->screen = 16;
+                BlowUp (tank->x+5,tank->y-2,10);
                 if (totalmen < MaxSoldiers) // ( eject )
-                soldeject (tank.x+2,tank.y-8);
+                soldeject (tank->x+2,tank->y-8);
                 if (totalmen < MaxSoldiers) // ( eject )
-                soldeject (tank.x-1,tank.y-9);
+                soldeject (tank->x-1,tank->y-9);
             }
     if ((cruise->alive)) 
         if ((cruise->x-15 < bomb[counter].x) && (cruise->x+15 > bomb[counter].x)) 
