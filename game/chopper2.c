@@ -210,7 +210,7 @@ int16_t totalejects;
 //   SOLD(n) = the n-th soldier in spawn order, because the translated loops
 //   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
 static EntityPool ents;
-enum { K_SOLDIER = 1 };
+enum { K_SOLDIER = 1, K_CRUISE };
 static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
 static Entity *sold_at(int16_t n)
 {
@@ -219,6 +219,26 @@ static Entity *sold_at(int16_t n)
     return e;
 }
 #define SOLD(n) (*sold_at(n))
+
+// ( The legacy slots. The original kept one record per vehicle for the whole
+//   run and kept reading it after the vehicle died, so these are spawned once,
+//   flagged EF_LEGACY, and never freed. ResetVars()/MissionSet() reset exactly
+//   the fields they always reset; the rest carry over, as they always did. )
+extern Entity *cruise;
+static Entity *LegacySlot(int16_t kind)
+{
+    Entity *e = ent_spawn(&ents, kind);
+    e->flags = EF_LEGACY;
+    return e;
+}
+static void LegacyInit()
+{
+    ent_pool_init(&ents);
+    cruise = LegacySlot(K_CRUISE);
+}
+// ( cruisetype's x/y/xv/yv were int16_t: keep their wrap-around when stored in
+//   the entity's doubles. Every value they ever hold is a whole number. )
+static double i16(double v) { return (int16_t) (int32_t) v; }
 static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
 {
     Entity *e = ent_spawn(&ents, K_SOLDIER);
@@ -242,7 +262,10 @@ int16_t tHeli[40+1];
 int16_t enemyhelipic[40+1];
 int16_t blank[40+1];
 
-struct cruisetype cruise;
+Entity *cruise; // ( a legacy slot in ents; was struct cruisetype with int16 x/y/xv/yv )
+int16_t cruisepic1[60+1]; // ( the sprites that used to ride inside cruisetype )
+int16_t cruisepic2[60+1];
+int16_t cruiseblank[60+1];
 int16_t heli2[40+1];
 
 int16_t tHeli2[40+1];
@@ -1001,8 +1024,8 @@ void Crash()
         }
     }
     nosound();
-    if ((cruise.x-15 < xx+ssize) && (cruise.x+30 > xx-ssize) && (cruise.y-15<yy+ssize)&&(cruise.y+30>yy-ssize) &&
-            (cruise.alive)) CruiseCrash();
+    if ((cruise->x-15 < xx+ssize) && (cruise->x+30 > xx-ssize) && (cruise->y-15<yy+ssize)&&(cruise->y+30>yy-ssize) &&
+            (cruise->alive)) CruiseCrash();
     if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
             (pl.alive)) PlCrash();
     if ((tank.x-15 < xx+ssize) && (tank.x + 30 > xx-ssize) && (tank.y-15<yy+ssize)&&(tank.y+30>yy-ssize) &&
@@ -1105,7 +1128,7 @@ void Doscreen()
      break;
    case 3 :
      setcolor (3);
-     if (cruise.xv == -32)
+     if (cruise->xv == -32)
      {
        setfillstyle (1,0);
        bar (0,75,80,150);
@@ -1582,7 +1605,7 @@ void Input2() // ( after eject )
 void CheckScreen()
 {
     if (enemyheli.alive) enemyheli.x = enemyheli.x - 320;
-    if (cruise.alive) cruise.x = cruise.x-320;
+    if (cruise->alive) cruise->x = i16(cruise->x-320);
     if (pl.alive) pl.x = pl.x-320;
     onscreen = map_east(world_map, onscreen);
     x = x - 295;
@@ -1593,7 +1616,7 @@ void CheckScreen()
 void CheckScreen2() // ( going west )
 {
     if (enemyheli.alive) enemyheli.x = enemyheli.x + 320;
-    if (cruise.alive) cruise.x = cruise.x+320;
+    if (cruise->alive) cruise->x = i16(cruise->x+320);
     if (pl.alive) pl.x = pl.x+320;
     onscreen = map_west(world_map, onscreen);
     x = x + 300;
@@ -1918,21 +1941,21 @@ void CruiseCrash()
 {
     gotoxy (1,1);
     writeln_str("Missile destroyed.     ");
-    cruise.alive = false;
+    cruise->alive = false;
     if (mis == 18) 
     {
         setbkcolor (15);
         setbkcolor (bkcolor);
         palette (3);
         palette (2);
-        if ((cruise.x < x + 70) && (cruise.x > x - 70)) step = 1;
-        if ((cruise.x < 700+(3-onscreen)*320)) step = 2;
+        if ((cruise->x < x + 70) && (cruise->x > x - 70)) step = 1;
+        if ((cruise->x < 700+(3-onscreen)*320)) step = 2;
     }
-    BlowUp(cruise.x+3,cruise.y,20);
-    BlowUp(cruise.x+3,cruise.y+5,20);
-    if ((cruise.x < 100+(3-onscreen)*320) && (cruise.y > 100)) 
+    BlowUp(cruise->x+3,cruise->y,20);
+    BlowUp(cruise->x+3,cruise->y+5,20);
+    if ((cruise->x < 100+(3-onscreen)*320) && (cruise->y > 100)) 
     {
-        cruise.xv = -32; // ( -32 means base BlowUp )
+        cruise->xv = -32; // ( -32 means base BlowUp )
         building[1] = false;
         TextDie (1);
         if (onscreen == 3) 
@@ -2069,17 +2092,17 @@ void Main()
         if (totalmen > 0) DoMen();
         if (eject == 1) ManCheck();
         if (eject == 2) ManCheck2();
-        if (cruise.alive) 
+        if (cruise->alive) 
         {
-            putpic (cruise.blank,cruise.x,cruise.y);
-            cruise.x = cruise.x + cruise.xv;
-            cruise.y = cruise.y + cruise.yv;
-            if (side == 1) putpic (cruise.pic1,cruise.x,cruise.y);
-            if (side == 0) putpic (cruise.pic2,cruise.x,cruise.y);
-            if (cruise.y < 15) { cruise.y = 15; cruise.yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
-            if (cruise.y > 55) cruise.yv = -1;
-            if (cruise.x < 100+(3-onscreen)*320) cruise.yv = 6;
-            if ((getdotcolor(cruise.x-1,cruise.y+2) > 0) || (cruise.y > 195)) CruiseCrash();
+            putpic (cruiseblank,cruise->x,cruise->y);
+            cruise->x = i16(cruise->x + cruise->xv);
+            cruise->y = i16(cruise->y + cruise->yv);
+            if (side == 1) putpic (cruisepic1,cruise->x,cruise->y);
+            if (side == 0) putpic (cruisepic2,cruise->x,cruise->y);
+            if (cruise->y < 15) { cruise->y = 15; cruise->yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
+            if (cruise->y > 55) cruise->yv = -1;
+            if (cruise->x < 100+(3-onscreen)*320) cruise->yv = 6;
+            if ((getdotcolor(cruise->x-1,cruise->y+2) > 0) || (cruise->y > 195)) CruiseCrash();
         }
         if (pl.alive) DoPlane();
         if ((eject > 0) && (landed == 2)) 
@@ -2324,6 +2347,7 @@ void* gamecode(void *arg)
 
     plane = getmem(imagesize (101,100,119,110));
     bplane = getmem(imagesize (101,100,119,110));
+    LegacyInit(); // ( Phase 4: before DrawHeli(), which fills no slot but reads none either )
     DrawEnemy();
     DrawHeli();
     DrawHeli2();
@@ -2343,7 +2367,7 @@ void* gamecode(void *arg)
         delay (2000);
         if (pl.yv == -32) pl.alive = true;
         if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise.alive,tank.alive,pl.alive,cruise.xv,step,damage,totalejects,level,HitTotal);
+                cruise->alive,tank.alive,pl.alive,cruise->xv,step,damage,totalejects,level,HitTotal);
         else
             if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
                 Practice3();

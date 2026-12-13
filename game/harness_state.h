@@ -28,6 +28,7 @@ static uint64_t harness_sim_hash(void)
 {
     uint64_t h = harness_fnv_init();
     #define H(v) h = harness_fnv(h, &(v), sizeof (v))
+    #define H16(v) do { int16_t t16 = (int16_t) (v); H(t16); } while (0)
 
     // chopper
     H(x); H(y); H(xv); H(yv); H(mfall); H(fall); H(status); H(damage);
@@ -45,8 +46,9 @@ static uint64_t harness_sim_hash(void)
     H(enemyheli.alive); H(enemyheli.fall); H(curreheli); H(deadheli);
 
     // cruise missile (state fields only -- the struct also carries sprite art)
-    H(cruise.x); H(cruise.y); H(cruise.xv); H(cruise.yv);
-    H(cruise.alive); H(cruise.screen);
+    // (cruisetype kept these as int16_t; the entity stores whole-number doubles)
+    H16(cruise->x); H16(cruise->y); H16(cruise->xv); H16(cruise->yv);
+    H(cruise->alive); H16(cruise->screen);
 
     // tank (same cruisetype)
     H(tank.x); H(tank.y); H(tank.xv); H(tank.yv);
@@ -91,6 +93,7 @@ static uint64_t harness_sim_hash(void)
         H(hole.hx[i]); H(hole.hy[i]); H(hole.screen[i]); H(hole.size[i]);
     }
 
+    #undef H16
     #undef H
     return h;
 }

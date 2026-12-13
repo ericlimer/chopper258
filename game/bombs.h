@@ -157,9 +157,9 @@ void BomCrash()
                 if (totalmen < MaxSoldiers) // ( eject )
                 soldeject (tank.x-1,tank.y-9);
             }
-    if ((cruise.alive)) 
-        if ((cruise.x-15 < bomb[counter].x) && (cruise.x+15 > bomb[counter].x)) 
-            if ((cruise.y-15 < bomb[counter].y) && (cruise.y+15 > bomb[counter].y)) 
+    if ((cruise->alive)) 
+        if ((cruise->x-15 < bomb[counter].x) && (cruise->x+15 > bomb[counter].x)) 
+            if ((cruise->y-15 < bomb[counter].y) && (cruise->y+15 > bomb[counter].y)) 
                 CruiseCrash();
     if ((onscreen == 3) && (building[1])) 
         if ((bomb[counter].x > 13) && (bomb[counter].x < 34) && (bomb[counter].y > 76) && (bomb[counter].y < 135)) 
@@ -267,7 +267,7 @@ void CheckBomb()
                 (getdotcolor(round_ (bomb[counter].x),round_ (bomb[counter].y-1)) > 0) ||
                     (getdotcolor(round_ (bomb[counter].x+1),round_ (bomb[counter].y)) > 0)) BomCrash();
 
-            if (cruise.alive) // ?
+            if (cruise->alive) // ?
             {
             }
         }
@@ -283,7 +283,7 @@ void CheckBomb()
                 (getdotcolor(round_ (bomb[counter].x+1),round_ (bomb[counter].y)) > 0) ||
                     (getdotcolor(round_ (bomb[counter].x-8),round_ (bomb[counter].y)) > 0)) BomCrash();
 
-            if (cruise.alive) // ?
+            if (cruise->alive) // ?
             {
             }
         }
