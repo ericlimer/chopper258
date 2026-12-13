@@ -27,8 +27,9 @@ as code you inherited from a colleague.
 Before you touch anything, in order:
 
 1. **Understand engine reality.** Collision is `getpixel(x,y) > 0` against the framebuffer
-   (§6, fact 1). Until the semantic terrain model exists (Phase 3), nothing natively knows
-   ground height, landability, or buildability. Read §6 in full — every row has bitten someone.
+   (§6, fact 1). The semantic terrain model (Phase 3, `game/terrain_model.h`) answers ground
+   height, landability, buildability and water for the terrain *as authored*; it supplements
+   that collision, it doesn't replace it. Read §6 in full — every row has bitten someone.
 2. **Find out which phase you are in.** Most of "how to add things" (§8) is a *target* that
    becomes true at a specific phase. Before that phase, content still means editing switch
    statements — don't add to the pile if you can wait.
@@ -153,6 +154,8 @@ game/               the translated game (headers are #included into chopper2.c, 
   chopper2.c        ~80 globals, main loop, input, collision, screens  (2306 lines)
   map.c/.h          map loader + terrain op interpreter (compiled separately; reads data/maps/)
   terrain_dump.h    --dump-terrain snapshot of every screen (tests/terrain.sh)
+  terrain_model.c/.h  semantic terrain model: ground height, landable, buildable, water, pads
+  terrain_model_dump.c  --dump-terrain-model + checks against the legacy splash/pad rules
   missiona.h        20 mission briefings at literal pixel coords    → Phase 5
   missions.h        MissionResults(), ExtraPoints(), ranks, stats   → Phase 5
   vehicles.h        MissionSet(), Pause() stub, sprite construction → Phase 5
@@ -163,6 +166,7 @@ include/base/       generated-looking prototype headers
 data/               JSON content (see data/README.md). Today: maps/map1.json (terrain + links)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
+tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
 ```
 
 > Naming hazard: `base/regressor.h` is a linear regressor for audio-clock alignment (used only
@@ -192,7 +196,7 @@ as approximate and confirm before you cut.
 
 | # | Fact | Where |
 |---|---|---|
-| 1 | **Collision is `getpixel(x,y) > 0` against the framebuffer.** Anything drawn is solid. Nothing knows ground height, landability, or buildability. | `chopper2.c` (~586, ~1682) |
+| 1 | **Collision is `getpixel(x,y) > 0` against the framebuffer.** Anything drawn is solid. The terrain model (`terrain_model.h`) knows ground height, landability, buildability and water for authored terrain only (no buildings, craters, HUD). | `chopper2.c` (~586, ~1682) |
 | 2 | **Arrays are 1-based** and sized `[1+N]`, a Pascal artifact. Index 0 is usually unused and often uninitialized. | throughout |
 | 3 | **`man` tracks the chopper when not ejected**, so screen transitions test `man.x`, not `x`. | `chopper2.c` (~2070, ~833) |
 | 4 | **A mission lives in four places**: briefing (`missiona.h`), spawn config (`MissionSet()`), per-screen hooks (`Doscreen()` switch), outcome (`MissionResults()`). Adding one today means editing four switches. | `vehicles.h`, `chopper2.c` (~1016), `missions.h` (~445) |

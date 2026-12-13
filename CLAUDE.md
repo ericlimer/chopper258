@@ -28,7 +28,9 @@ make test            # replay all tests/golden/*.rec, diff both digest channels
 make asan            # sanitizer build (no -DNDEBUG) + run the golden suite under it
 make test-text       # unit-test the text engine against real font data (headless)
 ./bin/chopper258 --dump-terrain                  # print every screen's terrain hash (tests/terrain.expected)
+./bin/chopper258 --dump-terrain-model            # print the derived terrain model + self-checks (tests/terrain_model.expected)
 ./bin/chopper258 --data DIR                      # read content from DIR instead of <exe>/../data
+./bin/chopper258 --fog                           # play with the (presentation-only) fog layer on
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced, no recording)
@@ -120,3 +122,15 @@ Things that are non-obvious and already bit us once:
     terrain for the other screens; re-baseline `tests/terrain.expected` only for a deliberate
     terrain change. The map file is replay input: new recordings store its hash, and a replay
     against an edited map fails up front (`recorded against a different map file`). (Issue #4.)
+15. **The terrain model is derived offscreen at startup, from terrain only.** `terrain_model_derive()`
+    draws every map screen into the real `fb`, scans it, then puts `fb` and the graphics state back
+    (`graphics_state_set`). The goldens prove it leaves no trace (both channels identical), so any
+    new state the terrain ops touch must be added to `GraphicsState` or the derive will leak it. The
+    model knows nothing about buildings, craters or the HUD: it supplements `getpixel()` collision,
+    never replaces it. "Ground" is the solid pixel under the lowest 9-row gap of open air, so floating
+    text and cave ceilings aren't ground and the slashed water fill still reads as one surface.
+    **The water polygons are the original splash *rules*, not the drawn water:** open-ended
+    rectangles (±32767 bounds), so screen 9 splashes over dry land east of x 300 exactly as it always
+    did. No golden splashes, so `--dump-terrain-model` proves the data against verbatim copies of the
+    old C at 76M probe points. Fog is render-time only (`render.c`), never in `fb`, so it can't touch
+    collision or either digest. (Issue #5.)
