@@ -50,6 +50,10 @@ typedef struct {
     int        id, west, east;
     TerrainOp *ops;
     int        nops;
+    MapPolygon *water;       // splash zones (Phase 3)
+    int         nwater;
+    MapPad     *pads;        // landing pads / rearm zones (Phase 3)
+    int         npads;
 } MapScreen;
 
 struct Map {
@@ -141,6 +145,74 @@ static bool get_int(Err *e, const Json *j, int obj, const char *key, int where, 
     return true;
 }
 
+// "water": [ [[x,y], [x,y], [x,y], ...], ... ] -- polygons of at least 3 points.
+static bool load_water(Err *e, const Json *j, int node, int sid, MapScreen *s)
+{
+    if (node < 0) return true;                    // optional
+    if (json_kind(j, node) != JSON_ARRAY)
+        return fail(e, "screen %d: \"water\" must be an array of polygons", sid);
+    s->nwater = json_len(j, node);
+    s->water = calloc((size_t) (s->nwater ? s->nwater : 1), sizeof *s->water);
+    if (!s->water) return fail(e, "out of memory");
+    for (int w = 0; w < s->nwater; w++) {
+        int poly = json_at(j, node, w);
+        int n = json_kind(j, poly) == JSON_ARRAY ? json_len(j, poly) : 0;
+        if (n < 3)
+            return fail(e, "screen %d water %d: expected a polygon of at least 3 [x, y] points", sid, w);
+        MapPolygon *p = &s->water[w];
+        p->pts = calloc((size_t) n, sizeof *p->pts);
+        if (!p->pts) return fail(e, "out of memory");
+        p->n = n;
+        for (int k = 0; k < n; k++) {
+            int pt = json_at(j, poly, k);
+            long xy[2];
+            if (json_kind(j, pt) != JSON_ARRAY || json_len(j, pt) != 2 ||
+                !json_long(j, json_at(j, pt, 0), &xy[0]) || !in_range(xy[0], INT16_MIN, INT16_MAX) ||
+                !json_long(j, json_at(j, pt, 1), &xy[1]) || !in_range(xy[1], INT16_MIN, INT16_MAX))
+                return fail(e, "screen %d water %d point %d: expected [x, y] 16-bit integers", sid, w, k);
+            p->pts[k].x = (int16_t) xy[0];
+            p->pts[k].y = (int16_t) xy[1];
+        }
+    }
+    return true;
+}
+
+// "pads": [ {"left": l, "right": r, "top": t, "bottom": b}, ... ] -- open bounds;
+// "top" / "bottom" are optional (unbounded when absent).
+static bool load_pads(Err *e, const Json *j, int node, int sid, MapScreen *s)
+{
+    if (node < 0) return true;                    // optional
+    if (json_kind(j, node) != JSON_ARRAY)
+        return fail(e, "screen %d: \"pads\" must be an array", sid);
+    s->npads = json_len(j, node);
+    s->pads = calloc((size_t) (s->npads ? s->npads : 1), sizeof *s->pads);
+    if (!s->pads) return fail(e, "out of memory");
+    for (int k = 0; k < s->npads; k++) {
+        int pad = json_at(j, node, k);
+        if (json_kind(j, pad) != JSON_OBJECT)
+            return fail(e, "screen %d pad %d: expected an object", sid, k);
+        static const char *const keys[4] = { "left", "right", "top", "bottom" };
+        long v[4] = { 0, 0, INT16_MIN, INT16_MAX };
+        bool has[4] = { false, false, false, false };
+        for (int i = 0; i < 4; i++) {
+            int n = json_get(j, pad, keys[i]);
+            if (n < 0) continue;
+            if (!json_long(j, n, &v[i]) || !in_range(v[i], INT16_MIN, INT16_MAX))
+                return fail(e, "screen %d pad %d: \"%s\" must be a 16-bit integer", sid, k, keys[i]);
+            has[i] = true;
+        }
+        if (!has[0] || !has[1] || v[0] >= v[1])
+            return fail(e, "screen %d pad %d: needs \"left\" < \"right\"", sid, k);
+        if (v[2] >= v[3])
+            return fail(e, "screen %d pad %d: needs \"top\" < \"bottom\"", sid, k);
+        MapPad *p = &s->pads[k];
+        p->left = (int16_t) v[0]; p->right = (int16_t) v[1];
+        p->top = (int16_t) v[2];  p->bottom = (int16_t) v[3];
+        p->has_top = has[2];      p->has_bottom = has[3];
+    }
+    return true;
+}
+
 static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s)
 {
     if (json_kind(j, node) != JSON_OBJECT)
@@ -167,7 +239,8 @@ static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s
     if (!s->ops) return fail(e, "out of memory");
     for (int k = 0; k < s->nops; k++)
         if (!load_op(e, j, json_at(j, ops, k), s->id, k, &s->ops[k])) return false;
-    return true;
+    return load_water(e, j, json_get(j, node, "water"), s->id, s) &&
+           load_pads(e, j, json_get(j, node, "pads"), s->id, s);
 }
 
 static char *read_file(const char *path, size_t *len)
@@ -238,6 +311,9 @@ void map_free(Map *m)
     for (int i = 0; i < m->nscreens; i++) {
         for (int k = 0; k < m->screens[i].nops; k++) free(m->screens[i].ops[k].text);
         free(m->screens[i].ops);
+        for (int w = 0; w < m->screens[i].nwater; w++) free(m->screens[i].water[w].pts);
+        free(m->screens[i].water);
+        free(m->screens[i].pads);
     }
     free(m->screens);
     free(m);
@@ -256,6 +332,23 @@ static const MapScreen *find(const Map *m, int id)
 
 int map_east(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->east : id + 1; }
 int map_west(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->west : id - 1; }
+
+int map_screen_count(const Map *m) { return m ? m->nscreens : 0; }
+int map_screen_id(const Map *m, int i) { return m->screens[i].id; }
+
+const MapPolygon *map_water(const Map *m, int id, int *n)
+{
+    const MapScreen *s = find(m, id);
+    *n = s ? s->nwater : 0;
+    return s ? s->water : NULL;
+}
+
+const MapPad *map_pads(const Map *m, int id, int *n)
+{
+    const MapScreen *s = find(m, id);
+    *n = s ? s->npads : 0;
+    return s ? s->pads : NULL;
+}
 
 // -------------------------------------------------------- interpreter ----
 void map_draw_terrain(const Map *m, int id)

@@ -43,6 +43,10 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --data    <dir>       read content (maps) from <dir> instead of <exe>/../data
 //   --dump-terrain        draw every screen's terrain headless, print a hash
 //                         per screen + start state, and exit (tests/terrain.sh)
+//   --dump-terrain-model  print the derived terrain model of every screen
+//                         (heights, landing sites, slots, pads, water) and run
+//                         its self-checks, then exit (tests/terrain.sh)
+//   --fog                 turn on the fog layer (presentation only, Phase 3)
 //   <n>                   a bare integer is the render scale (unchanged behavior)
 // Unrecognized args are ignored. Headless implies the virtual clock and replay
 // unless overridden.
@@ -51,6 +55,8 @@ void harness_init_from_args(int argc, char **argv);
 bool         harness_is_headless(void);
 bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
+bool         harness_dump_terrain_model(void); // --dump-terrain-model
+bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);
 rec_mode_t   harness_rec_mode(void);

@@ -3,10 +3,11 @@
 // Maps as data (Phase 2, issue #4).
 //
 // A map is an ordered list of screens loaded from data/maps/<name>.json. Each
-// screen carries its id, its west/east neighbours, and the terrain draw ops that
-// used to be the hardcoded DrawGroundN() functions. Mission hooks, building
-// slots, landing pads and warps are NOT here yet -- they stay in C until the
-// phases that make them data (3-5) give them a reader.
+// screen carries its id, its west/east neighbours, the terrain draw ops that
+// used to be the hardcoded DrawGroundN() functions, and (Phase 3, issue #5) its
+// water polygons and landing pads. Mission hooks, building slots and warps are
+// NOT here yet -- they stay in C until the phases that make them data (4-5)
+// give them a reader.
 //
 // Screen ids are still world positions (several formulas turn onscreen into an
 // absolute x), so the loader only accepts neighbours at id-1 / id+1 until
@@ -17,8 +18,24 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef struct Map Map;
+
+// A water polygon (Phase 3). Points in screen pixels; a point is in the water
+// when it is strictly inside (on an edge is out). See terrain_is_water().
+typedef struct { int16_t x, y; } MapPoint;
+typedef struct {
+    MapPoint *pts;
+    int       n;
+} MapPolygon;
+
+// A landing pad's rearm zone (Phase 3): the pilot (man.x, man.y) must be strictly
+// inside. top / bottom are optional; when absent that side is unbounded.
+typedef struct {
+    int16_t left, right, top, bottom;
+    bool    has_top, has_bottom;
+} MapPad;
 
 // Load and validate a map file. Returns NULL and fills `err` with a message that
 // names the file and the bad node.
@@ -36,3 +53,11 @@ void     map_draw_terrain(const Map *m, int id);
 
 int      map_east(const Map *m, int id);   // neighbour when leaving the right edge
 int      map_west(const Map *m, int id);   // neighbour when leaving the left edge
+
+// Screens in file order, for code that walks the whole map (terrain model).
+int      map_screen_count(const Map *m);
+int      map_screen_id(const Map *m, int i);
+
+// Water polygons / landing pads of screen `id` (NULL with *n = 0 when none).
+const MapPolygon *map_water(const Map *m, int id, int *n);
+const MapPad     *map_pads(const Map *m, int id, int *n);

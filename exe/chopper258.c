@@ -15,6 +15,7 @@
 #include "base/harness.h"
 #include "base/turbo.h"
 #include "game/map.h"
+#include "game/terrain_model.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -40,6 +41,9 @@ int64_t clocknanos();
 static void run_game_thread();
 static Map *load_world_map(void);
 void game_set_map(const Map *m);   // game/chopper2.c
+void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
+int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
+static void derive_terrain(const Map *map);
 
 int main(int argc, char **argv)
 {
@@ -66,6 +70,18 @@ int main(int argc, char **argv)
         return 0;
     }
 
+    // Terrain model: derive it, print it, run its self-checks, exit. No SDL.
+    if (harness_dump_terrain_model())
+    {
+        font_init();
+        TerrainModel *t = terrain_model_derive(map);
+        if (!t) { fprintf(stderr, "chopper258: out of memory\n"); return 2; }
+        int rc = terrain_model_dump(t);
+        terrain_model_free(t);
+        map_free(map);
+        return rc;
+    }
+
     // Headless: no SDL window, no audio thread. Drive the game thread's entry
     // point directly on this thread; a replay runs to input exhaustion and the
     // harness exit()s with a pass/fail status.
@@ -79,12 +95,15 @@ int main(int argc, char **argv)
         }
 
         font_init();      // glyph metrics feed the framebuffer, so still needed
+        derive_terrain(map);
         gamecode(NULL);
         return 0;         // gamecode does not otherwise return
     }
 
     input_init();
     font_init();
+    derive_terrain(map);
+    fog.enabled = harness_fog();
     render_init(harness_renderscale());
     sound_init();
 
@@ -97,6 +116,15 @@ int main(int argc, char **argv)
         input();
         render();
     }
+}
+
+// The semantic terrain model (Phase 3) draws every screen offscreen, so it needs
+// the font and must run before the game thread touches the framebuffer.
+static void derive_terrain(const Map *map)
+{
+    TerrainModel *t = terrain_model_derive(map);
+    if (!t) { fprintf(stderr, "chopper258: out of memory deriving the terrain model\n"); exit(2); }
+    game_set_terrain(t);
 }
 
 // Content lives in data/ next to bin/: <exe>/../data, unless --data says otherwise.

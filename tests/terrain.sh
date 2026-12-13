@@ -25,3 +25,20 @@ else
     echo "FAIL terrain snapshot: terrain drawing changed (diff above)"
     exit 1
 fi
+
+# Terrain model (Phase 3, issue #5): heights, landing sites and emplacement
+# slots for every screen, plus self-checks that the map's water and pads match
+# the hardcoded rules they replaced. A failed check exits non-zero.
+# Re-baseline after a deliberate terrain or model change (say why):
+#     ./bin/chopper258 --dump-terrain-model > tests/terrain_model.expected
+if ! "$BIN" --dump-terrain-model >"$out"; then
+    grep -E 'FAIL' "$out"
+    echo "FAIL terrain model: self-checks failed (above)"
+    exit 1
+fi
+if diff -u "$here/terrain_model.expected" "$out"; then
+    echo "PASS terrain model ($(grep -c '^check .*OK' "$out") checks)"
+else
+    echo "FAIL terrain model: derived model changed (diff above)"
+    exit 1
+fi

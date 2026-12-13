@@ -16,6 +16,9 @@ typedef struct {
     int      font_size;
 } GraphicsState;
 void graphics_state_get(GraphicsState *gs);
+// Put back a state taken with graphics_state_get(). The terrain model (Phase 3)
+// draws every screen offscreen at startup and must leave no trace.
+void graphics_state_set(const GraphicsState *gs);
 
 void cleardevice();
 // Save / restore the full framebuffer (one-slot, non-reentrant). Used by the

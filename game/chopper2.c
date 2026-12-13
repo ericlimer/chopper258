@@ -21,6 +21,7 @@
 #include "base/textbox.h"
 #include "base/font.h"
 #include "game/map.h"
+#include "game/terrain_model.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -286,6 +287,10 @@ void ToggleMouse();
 // entry point before gamecode() runs and handed over with game_set_map().
 static const Map *world_map;
 void game_set_map(const Map *m) { world_map = m; }
+// The semantic terrain model (Phase 3) is derived from the map at startup, also
+// by the entry point. Queries supplement getpixel() collision, never replace it.
+static const TerrainModel *world_terrain;
+void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -1055,6 +1060,7 @@ void Doscreen()
     else setbkcolor(bkcolor);
   
     map_draw_terrain(world_map, onscreen); // ( terrain is map data now; hooks below stay )
+    terrain_fog_publish(world_terrain, onscreen); // ( fog: presentation only, never in fb )
 
     switch (onscreen) {
    case 0: // ( Mark Currie Zone: its text is map data, the rearm is a screen hook )
@@ -1293,14 +1299,8 @@ void CheckGround()
                     fall = fall + abs_f64(yv/10) + 0.005;
                     yv = yv -yv -yv -0.5;
                     noise1 = 4;
-                    if ((area == 1) && (onscreen == 9)) 
-                        if ((x > 170) && (y < 300) && (y > 120)) splash = true;
-                    if ((area == 1) && (onscreen == 12)) 
-                        if ((x > 245) && (y > 160)) splash = true;
-                    if ((area == 1) && (onscreen == 13)) 
-                        if ((y > 160)) splash = true;
-                    if ((area == 1) && (onscreen == 14)) 
-                        if ((x < 150) && (y > 160)) splash = true;
+                    // ( splash zones are map data now: "water" polygons, Phase 3 )
+                    if ((area == 1) && terrain_is_water(world_terrain, onscreen, x, y)) splash = true;
                     if (splash) 
                     {
                         gotoxy (1,1);
@@ -2043,10 +2043,8 @@ void Main()
         if (time_ == 33)  //       (*  on landing pad? *)
             if ((eject == 2) || (landed == 2))
             {
-                if (onscreen == 3) 
-                    if ((man.x > 15) && (man.x < 60) && (man.y >150) && (time2 > 4)) Rearm();
-                if (onscreen == 15) 
-                    if ((man.x > 50) && (man.x < 105) && (time2 > 4)) Rearm();
+                // ( the two pads are map data now: "pads", Phase 3 )
+                if (terrain_on_pad(world_terrain, onscreen, man.x, man.y) && (time2 > 4)) Rearm();
             }
         if (totalmen > 0) DoMen();
         if (eject == 1) ManCheck();
