@@ -21,6 +21,7 @@
 static bool         s_headless    = false;
 static bool         s_debug       = false;
 static bool         s_dump_terrain = false;
+static bool         s_dump_terrain_model = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
 static clock_mode_t s_clock       = CLK_PACED;
@@ -218,6 +219,7 @@ void harness_init_from_args(int argc, char **argv)
         if      (strcmp(a, "--headless") == 0) s_headless = true;
         else if (strcmp(a, "--debug")    == 0) s_debug = true;
         else if (strcmp(a, "--dump-terrain") == 0) s_dump_terrain = true;
+        else if (strcmp(a, "--dump-terrain-model") == 0) s_dump_terrain_model = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
         else if (strcmp(a, "--record") == 0 && i + 1 < argc) rec = argv[++i];
@@ -267,6 +269,7 @@ void harness_init_from_args(int argc, char **argv)
 bool         harness_is_headless(void) { return s_headless; }
 bool         harness_is_debug(void)    { return s_debug; }
 bool         harness_dump_terrain(void){ return s_dump_terrain; }
+bool         harness_dump_terrain_model(void){ return s_dump_terrain_model; }
 const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }
 rec_mode_t   harness_rec_mode(void)    { return s_rec; }

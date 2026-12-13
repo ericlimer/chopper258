@@ -1,0 +1,29 @@
+screen  -2 ground 96e538cee68ec383 y 200-200 land none slots 0
+screen  -1 ground e9d73f6a2c5fdbf8 y 30-172 land 0-11@30 128-129@165 139-145@164 155-161@163 171-177@162 187-193@161 203-203@160 258-310@172 slots 8 0,139,155,171,187,258,274,290
+screen   0 ground 96e538cee68ec383 y 200-200 land none slots 0
+screen   1 ground a09ec05300527887 y 0-175 land none slots 0
+screen   2 ground e8db02d17ed27004 y 50-175 land none slots 0
+screen   3 ground 668057aae6cbbf7b y 125-190 land 0-8@125 18-51@165 70-91@175 125-171@190 slots 4 70,125,141,157
+screen   4 ground b4b6ecad709a3e3b y 130-160 land 98-98@160 108-113@159 123-128@158 138-143@157 153-158@156 slots 0
+screen   5 ground 390bc3c272824f6f y 125-175 land 275-310@170 slots 2 275,291
+screen   6 ground 90740550bc86a0bb y 135-180 land 11-21@175 111-111@160 180-191@180 220-272@155 slots 5 11,180,220,236,252
+screen   7 ground 27ed007cd882fe6a y 120-170 land 73-216@155 slots 9 73,89,105,121,137,153,169,185,201
+screen   8 ground 7dc1ddd34cee9f62 y 125-150 land 8-13@129 23-28@128 38-43@127 53-58@126 174-292@140 slots 8 174,190,206,222,238,254,270,286
+screen   9 ground 024ca40af9e69cbe y 75-150 land none slots 0
+screen  10 ground 285d168fe0d71541 y 140-175 land 0-101@140 150-310@175 slots 16 0,16,32,48,64,80,150,166,182,198,214,230,246,262,278,294
+screen  11 ground 80637662799850c2 y 101-175 land 0-67@175 125-216@150 slots 10 0,16,32,48,125,141,157,173,189,205
+screen  12 ground c8827f0d3ff500dd y 100-175 land 237-258@156 slots 1 237
+screen  13 ground 12c69b30f782fa83 y 175-175 land none slots 0
+screen  14 ground 0d3fd6d05c577c75 y 75-175 land none slots 0
+screen  15 ground 2fb9000c1d2b3bf8 y 0-175 land 11-46@125 66-92@150 slots 2 11,27
+screen  16 ground 083fb3b13c392fb2 y 0-185 land 135-241@175 slots 7 135,151,167,183,199,215,231
+screen  17 ground 9205654156b48100 y 0-160 land 21-136@160 slots 2 103,119
+screen  18 ground 96e538cee68ec383 y 200-200 land none slots 0
+screen  19 ground 96e538cee68ec383 y 200-200 land none slots 0
+check water-matches-legacy-splash OK (76029382 points, screens -2..19)
+check pads-match-legacy-rearm OK (76029382 points, screens -2..19)
+check pad-landable screen 3 OK
+check pad-landable screen 15 OK
+check slopes-rejected screen 1 OK
+check slopes-rejected screen 2 OK
+all checks OK

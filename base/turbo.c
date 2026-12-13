@@ -121,6 +121,19 @@ void graphics_state_get(GraphicsState *gs)
     gs->font_size      = get_font_size();
 }
 
+void graphics_state_set(const GraphicsState *gs)
+{
+    fb.color            = gs->color;
+    fillstyle_pattern   = gs->fill_pattern;
+    fillstyle_color     = gs->fill_color;
+    textstyle_font      = gs->text_font;
+    textstyle_direction = gs->text_direction;
+    textstyle_charsize  = gs->text_charsize;
+    pen_x               = gs->pen_x;
+    pen_y               = gs->pen_y;
+    set_font_size(gs->font_size);
+}
+
 // Another graphics resetting routine.
 void cleardevice()
 {
