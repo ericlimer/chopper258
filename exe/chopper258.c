@@ -47,6 +47,7 @@ bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen);   // g
 void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
+int  entity_selftest(void);                      // game/entity_selftest.h
 static void derive_terrain(const Map *map);
 
 int main(int argc, char **argv)
@@ -92,6 +93,14 @@ int main(int argc, char **argv)
         terrain_model_free(t);
         map_free(map);
         return rc;
+    }
+
+    // Entity system checks: real terrain, real game code, no SDL, no input.
+    if (harness_entity_selftest())
+    {
+        font_init();
+        derive_terrain(map);
+        return entity_selftest();
     }
 
     // Headless: no SDL window, no audio thread. Drive the game thread's entry

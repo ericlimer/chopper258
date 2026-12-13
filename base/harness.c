@@ -22,6 +22,7 @@ static bool         s_headless    = false;
 static bool         s_debug       = false;
 static bool         s_dump_terrain = false;
 static bool         s_dump_terrain_model = false;
+static bool         s_entity_selftest = false;
 static bool         s_fog          = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
@@ -221,6 +222,7 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--debug")    == 0) s_debug = true;
         else if (strcmp(a, "--dump-terrain") == 0) s_dump_terrain = true;
         else if (strcmp(a, "--dump-terrain-model") == 0) s_dump_terrain_model = true;
+        else if (strcmp(a, "--entity-selftest") == 0) s_entity_selftest = true;
         else if (strcmp(a, "--fog")      == 0) s_fog = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
@@ -272,6 +274,7 @@ bool         harness_is_headless(void) { return s_headless; }
 bool         harness_is_debug(void)    { return s_debug; }
 bool         harness_dump_terrain(void){ return s_dump_terrain; }
 bool         harness_dump_terrain_model(void){ return s_dump_terrain_model; }
+bool         harness_entity_selftest(void)   { return s_entity_selftest; }
 bool         harness_fog(void)         { return s_fog; }
 const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }

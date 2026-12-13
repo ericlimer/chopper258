@@ -44,6 +44,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --dump-terrain        draw every screen's terrain headless, print a hash
 //                         per screen + start state, and exit (tests/terrain.sh)
 //   --dump-terrain-model  print the derived terrain model of every screen
+//   --entity-selftest     run the entity system's headless checks (tests/entities.sh)
 //                         (heights, landing sites, slots, pads, water) and run
 //                         its self-checks, then exit (tests/terrain.sh)
 //   --fog                 turn on the fog layer (presentation only, Phase 3)
@@ -56,6 +57,7 @@ bool         harness_is_headless(void);
 bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
 bool         harness_dump_terrain_model(void); // --dump-terrain-model
+bool         harness_entity_selftest(void);    // --entity-selftest
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);

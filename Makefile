@@ -38,7 +38,7 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
 	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h \
-	 game/entity.h game/entity_def.h game/entity_game.h base/sound_arbiter.h
+	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
 	game/entity.h game/entity_def.h \
 	base/input.h base/sound.h base/render.h
@@ -85,6 +85,7 @@ test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
 	@BIN=./bin/chopper258 bash tests/selfcheck.sh
 	@BIN=./bin/chopper258 bash tests/terrain.sh
+	@BIN=./bin/chopper258 bash tests/entities.sh
 
 # Most of the game is headers #included into chopper2.c, so the one-shot ASan
 # build must depend on them too or header edits replay a stale binary (#17).
@@ -96,6 +97,7 @@ $(ASAN_BIN): $(SRCS) $(ASAN_HDRS) Makefile
 asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/run.sh
 	@BIN=$(ASAN_BIN) bash tests/terrain.sh
+	@BIN=$(ASAN_BIN) bash tests/entities.sh
 
 # Record a golden by playing the game. Usage:
 #   make record REC=tests/golden/mission1.rec

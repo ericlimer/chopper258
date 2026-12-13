@@ -951,6 +951,18 @@ void MoveEnemyHeli(Entity *eh)
         if (eh->y > man.y-20) eh->yv = eh->yv - 0.5;
         if ((eh->y < man.y) && (eh->x > man.x)) eh->xv = eh->xv - 0.25;
         if ((eh->y < man.y) && (eh->x < man.x)) eh->xv = eh->xv + 0.25;
+        if (eh->fall == false) // ( Phase 4: keep clear of other helis, or they all
+        {                      //   converge on you and one blast takes the lot.
+            Entity *o;         //   Alone, this never fires: one heli flies as ever. )
+            FOR_HELIS(o)
+            if ((o != eh) && (o->alive) && (abs_f64(o->x - eh->x) < 16) && (abs_f64(o->y - eh->y) < 12))
+            {
+                if ((o->x < eh->x) || ((o->x == eh->x) && (o < eh))) eh->xv = eh->xv + 0.5;
+                else eh->xv = eh->xv - 0.5;
+                if ((o->y < eh->y) || ((o->y == eh->y) && (o < eh))) eh->yv = eh->yv + 0.5;
+                else eh->yv = eh->yv - 0.5;
+            }
+        }
         if (eh->fall == false) // ( max speed for enemyheli )
         {
             if ((eh->yv > 2)) eh->yv = 2;
@@ -2404,3 +2416,5 @@ void* gamecode(void *arg)
 
     return NULL;
 }
+
+#include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )

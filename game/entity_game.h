@@ -129,17 +129,21 @@ static void EntityHurt(Entity *e, const EntityDef *d)
     if (e->hp < 1) EntityDestroyed(e, d);
 }
 
+// ( Placements leave this many pool slots free, so the translated code can
+//   still drop a planeload of paratroopers on a busy map. With nothing placed,
+//   soldiers get all 28 non-legacy slots, more than MaxSoldiers, as before. )
+#define PLACEMENT_RESERVE 8
+
 // ( One placement, the first time the player reaches its screen this mission.
-//   Refused -- for the whole mission -- when the screen is at its budget, or
-//   when it would leave too few slots for the paratroopers the translated code
-//   can still drop (MaxSoldiers of them, which it has always assumed). )
+//   Refused -- for the whole mission -- when the screen is at its budget
+//   (ENT_SCREEN_BUDGET) or the pool is down to its reserve. )
 static void EntitySpawnPlaced(const MapEntity *pe)
 {
     int16_t kind = entity_kind(entity_defs, pe->kind);
     const EntityDef *d = entity_def(entity_defs, kind);
     if (!d) return;
     if (ent_count_on_screen(&ents, onscreen) >= ENT_SCREEN_BUDGET) return;
-    if (ent_free_slots(&ents) <= MaxSoldiers - totalmen) return;
+    if (ent_free_slots(&ents) <= PLACEMENT_RESERVE) return;
     Entity *e = ent_spawn(&ents, kind);
     if (!e) return;
     e->alive = true;
@@ -227,8 +231,10 @@ static void EntitiesReset()
 // ( "emplacement": sits still and shoots up at you. Every `fire_every` ticks it
 //   fires one shell at the pilot if he is on this screen, within `range`
 //   pixels to either side, above it, and not within `dead_zone` pixels of
-//   straight overhead -- it can't fire between its own barrels. Each shot plays
-//   the kind's tones, one per tick, through the arbiter. )
+//   straight overhead -- it can't fire between its own barrels. Fire() lobs
+//   short (built for the tank), so it aims `lead` percent of the way past
+//   him; 140 puts the shell on a hovering chopper. Each shot plays the kind's
+//   tones, one per tick, through the arbiter. )
 static void ai_emplacement(Entity *e, const EntityDef *d)
 {
     double cx = e->x + d->w / 2.0;
@@ -248,6 +254,6 @@ static void ai_emplacement(Entity *e, const EntityDef *d)
     if (dy > -10) return;   // ( only upward )
 
     e->time = 0;
-    Fire (cx, top - 2, man.x, man.y);
+    Fire (cx, top - 2, cx + dx * entity_param(d, "lead", 100) / 100.0, man.y);
     e->voice = (int16_t) d->ntones;
 }

@@ -21,6 +21,7 @@
     "hp": 2,
     "fire_every": 45,
     "range": 130,
-    "dead_zone": 10
+    "dead_zone": 10,
+    "lead": 140
   }
 }
