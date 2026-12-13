@@ -1,0 +1,9 @@
+{
+  "name": "cruise",
+  "ai": "legacy",
+  "identity": {
+    "silhouette": "A long thin dart with a tail that flickers every other tick.",
+    "movement": "Flies level from far away toward your base at a fixed speed, bobbing between the ceiling and y 55, then dives when it gets there.",
+    "sound": "Silent until it reaches the base. Then very loud."
+  }
+}

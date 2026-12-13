@@ -97,11 +97,12 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash);
 void harness_finish(int status);
 
 // --- content files -------------------------------------------------------
-// The map file is external state the sim reads (CLAUDE.md learning 10), and a
-// .rec doesn't contain it. RECORD writes its hash into the .rec; REPLAY compares
-// and, on a mismatch, fails up front naming the map instead of diverging at
-// some confusing tick. Recordings made before maps were data have no hash and
-// are not checked.
+// Content files are external state the sim reads (CLAUDE.md learning 10), and a
+// .rec doesn't contain them. The hash covers the map file and, since Phase 4,
+// every data/entities/*.json (map_file_hash folded with EntityDefs.hash).
+// RECORD writes it into the .rec; REPLAY compares and, on a mismatch, fails up
+// front instead of diverging at some confusing tick. Recordings made before
+// maps were data have no hash and are not checked.
 void harness_set_map_hash(uint64_t hash);
 
 // --- external file isolation ---------------------------------------------

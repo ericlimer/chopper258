@@ -38,10 +38,11 @@
 // been able to rain 25 paratroopers), so it is a tuning constant, not a law.
 #define ENT_SCREEN_BUDGET  12
 
-// `screen` of an entity that lives in world-relative coordinates (the enemy
-// helicopter, the cruise missile, the plane): x is relative to the screen the
-// player is on, and every screen change shifts it by 320.
-#define ENT_ROAMS          INT16_MIN
+// The kinds the translated code drives, at fixed ids. Their definitions are
+// still data (data/entities/<name>.json, for the identity triple), loaded at
+// these ids; every other kind is pure data and comes after them.
+enum { K_SOLDIER = 1, K_CRUISE, K_TANK, K_PLANE, K_HELI, K_LEGACY_END };
+#define ENT_LEGACY_KINDS { "soldier", "cruise", "tank", "plane", "heli" }
 
 // Flat, by design. Fields a kind doesn't use stay zero.
 typedef struct Entity {
@@ -49,7 +50,8 @@ typedef struct Entity {
     bool     alive;     // game state, not slot state (see above)
     double   x, y;      // position; screen pixels, or world-relative when roaming
     double   xv, yv;    // velocity
-    int16_t  screen;    // screen it is on, or ENT_ROAMS
+    int16_t  screen;    // screen it is on (helis, the plane and the cruise missile
+                        // roam in screen-relative x instead; CheckScreen shifts them)
     int16_t  hp;        // soldier: cond (3 to 0); plane: status; data kinds: hit points
     uint16_t flags;     // EF_* below
     double   fall;      // helicopter: falling (0/1); plane: fall rate

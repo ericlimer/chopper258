@@ -249,6 +249,7 @@ void BomCrash()
             BlowUp (24,85,10);
             BlowUp (23,105,20);
         }
+    EntitiesBombHit (bomb[counter].x,bomb[counter].y); // ( Phase 4: data kinds )
     DeleteBomb();
 } // (of bombcrash)
 

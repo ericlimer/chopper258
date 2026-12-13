@@ -449,9 +449,9 @@ void harness_set_map_hash(uint64_t hash)
 {
     if (s_rec == REC_RECORD) { s_map_hash = hash; return; }
     if (s_rec != REC_REPLAY || !s_rec_map_known || hash == s_map_hash) return;
-    fprintf(stderr, "REPLAY FAIL: %s was recorded against a different map file "
-            "(recorded %016llx, loaded %016llx). The map is part of the input: "
-            "re-record the golden if the map change was intended.\n",
+    fprintf(stderr, "REPLAY FAIL: %s was recorded against different content files "
+            "(data/maps/map1.json or data/entities/; recorded %016llx, loaded %016llx). "
+            "Content is part of the input: re-record the golden if the change was intended.\n",
             s_rec_path, (unsigned long long) s_map_hash, (unsigned long long) hash);
     exit(1);
 }

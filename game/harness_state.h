@@ -59,6 +59,16 @@ static uint64_t harness_sim_hash(void)
     H(pl->x); H(pl->y); H(pl->xv); H(pl->yv);
     H(pl->alive); H(pl->hp); H(pl->engine); H(pl->fall);
 
+    // Phase 4: entities the translated code doesn't know about (data kinds,
+    // extra helicopters from map placements), in spawn order. None exist until
+    // a placement spawns, so recordings that never meet one hash nothing here.
+    for (int i = 0; i < ent_used(&ents); i++) {
+        Entity *e = ent_at(&ents, i);
+        if (e->kind == K_SOLDIER || (e->flags & EF_LEGACY)) continue;
+        H(e->kind); H(e->alive); H(e->x); H(e->y); H(e->xv); H(e->yv);
+        H(e->hp); H(e->time); H(e->screen); H(e->fall);
+    }
+
     // world / mission state
     H(onscreen); H(step); H(side); H(time_); H(time2);
     H(mis); H(level); H(lvl);

@@ -70,6 +70,7 @@ void BlowUp(double xx, double yy, int16_t ssize)
                 setfillstyle (1,1);
                 DeleteMan (loop);
             }
+    EntitiesBlast (xx,yy,ssize); // ( Phase 4: data kinds in the blast )
     CheckBuildings();
 }
 

@@ -23,6 +23,8 @@
 #include "game/map.h"
 #include "game/terrain_model.h"
 #include "game/entity.h"
+#include "game/entity_def.h"
+#include "base/sound_arbiter.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -186,7 +188,6 @@ int16_t totalejects;
 //   SOLD(n) = the n-th soldier in spawn order, because the translated loops
 //   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
 static EntityPool ents;
-enum { K_SOLDIER = 1, K_CRUISE, K_TANK, K_PLANE, K_HELI };
 static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
 static Entity *sold_at(int16_t n)
 {
@@ -297,6 +298,8 @@ void BlowUp(double xx, double yy, int16_t ssize);
 bool under; // ( is the spot 5 pixels under heli land? (for autoeject) )
 
 void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+static void EntitiesBlast(double xx, double yy, int16_t ssize);   // ( game/entity_game.h )
+static void EntitiesBombHit(double bx, double by);
 void CruiseCrash();
 void DeleteMan (int16_t loop);
 void DoHoles();
@@ -323,6 +326,8 @@ void game_set_map(const Map *m) { world_map = m; }
 // by the entry point. Queries supplement getpixel() collision, never replace it.
 static const TerrainModel *world_terrain;
 void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
+// Entity kinds and their AI (Phase 4).
+#include "entity_game.h"
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -436,6 +441,7 @@ void ResetVars()
   tank->yv = 0;
 
   ent_free_transient(&ents); // ( was sold[1..10].cond := 3 on dead slots; soldiers are freed now )
+  EntitiesReset();
 
   auto_ = false;
   totalmen = 0;
@@ -1030,6 +1036,7 @@ void Crash()
         tank->alive = false;
         BlowUp (tank->x,tank->y,15);
     }
+    EntitiesBlast (xx,yy,ssize); // ( data kinds caught in the crash )
     FOR_HELIS(eh)
     if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) && (eh->alive)) 
         HeliDestroyed(eh);
@@ -1228,6 +1235,7 @@ void Doscreen()
    break;
     } 
 
+  EntitiesEnterScreen(); // ( Phase 4: map placements, then data kinds drawn )
   gotoxy (29,23);
   write_str_i16("AMMO:",ammo);
   dostatus();
@@ -2045,13 +2053,18 @@ void DoTank()
 
 void Noises() // ( all but crash )
 {
-    if (noise2 == 0) nosound();
-    if (noise2 > 0) sound (noise2*5+500);
-    if (noise1 == 0) nosound();
-    if (noise3 == 0) nosound();
-    if (noise3 > 0) sound (noise3*100+2000);
-    if (noise1 > 1) sound (50);
-    if (noise1 == 1) sound (35);
+    // ( Phase 4: these used to call sound() in a row and the last one won.
+    //   They ask the arbiter now (base/sound_arbiter.h), with everything the
+    //   enemies asked for since the last tick, and the most important plays:
+    //   hitting the ground, then the missile, then the bomb, then the nearest
+    //   enemy. A counter hitting 0 only silences if nobody else wants the
+    //   speaker. Sound is not sim state: no digest moves. )
+    if (noise1 > 1) snd_request (SND_PLAYER_DAMAGE, 50, 0);
+    if (noise1 == 1) snd_request (SND_PLAYER_DAMAGE, 35, 0);
+    if (noise3 > 0) snd_request (SND_PLAYER_WEAPON, noise3*100+2000, 0);
+    if (noise2 > 0) snd_request (SND_PLAYER_WEAPON, noise2*5+500, 0);
+    if ((noise1 == 0) || (noise2 == 0) || (noise3 == 0)) snd_request (SND_RELEASE, 0, 0);
+    snd_commit();
     dec(&noise1);
     dec(&noise2);
     dec(&noise3);
@@ -2153,6 +2166,7 @@ void Main()
         if ((man.x > 313)) CheckScreen();
         if ((man.x < 1)) CheckScreen2();
         { Entity *eh; FOR_HELIS(eh) if (eh->alive) MoveEnemyHeli(eh); }
+        EntitiesThink(); // ( Phase 4: data kinds on this screen )
         inc(&time_);
         if (time_ == 20) Enemyshoot();
         if ((lvl == 1) && (time_ == 35) && (x > 0) && (x < 320)) 

@@ -1,0 +1,9 @@
+{
+  "name": "heli",
+  "ai": "legacy",
+  "identity": {
+    "silhouette": "Your own airframe, facing the way it flies. Its rotor is the other ink, which I-2 says is not enough; it is the original art and stays until someone redraws it.",
+    "movement": "Hangs a little above you and drifts toward you, never faster than two pixels a tick, and pulls up from the ground. Falls when hit, then explodes.",
+    "sound": "Silent in flight."
+  }
+}

@@ -16,6 +16,8 @@
 #include "base/turbo.h"
 #include "game/map.h"
 #include "game/terrain_model.h"
+#include "game/entity.h"
+#include "game/entity_def.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -40,6 +42,8 @@ pthread_t game_thread;
 int64_t clocknanos();
 static void run_game_thread();
 static Map *load_world_map(void);
+static EntityDefs *load_entity_defs(void);
+bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen);   // game/entity_game.h
 void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
@@ -60,7 +64,15 @@ int main(int argc, char **argv)
 
     Map *map = load_world_map();
     game_set_map(map);
-    harness_set_map_hash(map_file_hash(map));
+    EntityDefs *defs = load_entity_defs();
+    {
+        char err[512];
+        if (!game_set_entity_defs(defs, err, sizeof err)) {
+            fprintf(stderr, "chopper258: bad entity content: %s\n", err);
+            exit(2);
+        }
+    }
+    harness_set_map_hash(harness_fnv(map_file_hash(map), &defs->hash, sizeof defs->hash));
 
     // Terrain snapshot: draw every screen headless, print hashes, exit. No SDL.
     if (harness_dump_terrain())
@@ -145,11 +157,33 @@ static void default_data_dir(char *out, size_t n)
     snprintf(out, n, "%s/../data", exe);
 }
 
+static void data_dir(char *dir, size_t n)
+{
+    if (harness_data_dir()) snprintf(dir, n, "%s", harness_data_dir());
+    else default_data_dir(dir, n);
+}
+
+// Entity kinds (Phase 4): data/entities/*.json. The kinds the translated code
+// drives must be there, at the ids game/entity.h gives them.
+static EntityDefs *load_entity_defs(void)
+{
+    static const char *const legacy[] = ENT_LEGACY_KINDS;
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/entities", dir);
+    EntityDefs *d = entity_defs_load(path, legacy, (int) (sizeof legacy / sizeof legacy[0]),
+                                     err, sizeof err);
+    if (!d) {
+        fprintf(stderr, "chopper258: cannot load the entity kinds: %s\n", err);
+        exit(2);
+    }
+    return d;
+}
+
 static Map *load_world_map(void)
 {
     char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
-    if (harness_data_dir()) snprintf(dir, sizeof dir, "%s", harness_data_dir());
-    else default_data_dir(dir, sizeof dir);
+    data_dir(dir, sizeof dir);
     snprintf(path, sizeof path, "%s/maps/map1.json", dir);
 
     Map *m = map_load(path, err, sizeof err);
