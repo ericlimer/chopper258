@@ -55,8 +55,8 @@ static uint64_t harness_sim_hash(void)
     H(tank->alive); H16(tank->screen);
 
     // plane
-    H(pl.x); H(pl.y); H(pl.xv); H(pl.yv);
-    H(pl.alive); H(pl.status); H(pl.engine); H(pl.fall);
+    H(pl->x); H(pl->y); H(pl->xv); H(pl->yv);
+    H(pl->alive); H(pl->hp); H(pl->engine); H(pl->fall);
 
     // world / mission state
     H(onscreen); H(step); H(side); H(time_); H(time2);

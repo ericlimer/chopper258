@@ -49,15 +49,15 @@ void MissionSet()
   if (mis == 14)
   {
       if (rand2 == 4) scene = "night";
-      pl.alive = true;
-      pl.x = 3000;
+      pl->alive = true;
+      pl->x = 3000;
   }
 
   if (mis == 15)
   {
       step = 5;
       if (rand2 < 4) scene = "night";
-      pl.alive = true;
+      pl->alive = true;
   }
 
   if (mis == 16)
@@ -70,8 +70,8 @@ void MissionSet()
       enemyheli.xv = 0;
       enemyheli.yv = 0;
       curreheli = 1;
-      pl.alive = true;
-      pl.x = 3000;
+      pl->alive = true;
+      pl->x = 3000;
       if (rand2 < 4) scene = "night";
   }
 
@@ -97,8 +97,8 @@ void MissionSet()
 
   if (mis == 19)
   {
-      pl.alive = true;
-      pl.x = 2800;
+      pl->alive = true;
+      pl->x = 2800;
       step = 4;
   }
 
@@ -116,8 +116,8 @@ void MissionSet()
       cruise->xv = -5;
       cruise->yv = -1;
       curreheli = 1;
-      pl.alive = true;
-      pl.x = 5000;
+      pl->alive = true;
+      pl->x = 5000;
       if (rand2 < 4) scene = "night";
   }
 

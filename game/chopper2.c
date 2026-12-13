@@ -62,19 +62,8 @@ struct bombtype {
     double dir; //   dir  : real; { - left  + right  ( only for kind 1 ) }
 };
 
-struct planetype
-{
-   double x;
-   double y;
-   double xv;
-   double yv;
-   double fall;
-   bool alive;
-   int16_t status;
-   int16_t engine;
-};
-
-typedef struct planetype planetype;
+// ( planetype and cruisetype are gone: the plane, tank and cruise missile are
+//   entities now (game/entity.h). )
 
 typedef bool Deadhelitype[1+10]; // fine
 typedef bool Buildingtype[1+NumofBuildings];
@@ -112,20 +101,6 @@ struct holetype {
 
 typedef struct holetype holetype;
 
-struct cruisetype {
-    int16_t x;
-    int16_t y;
-    int16_t xv;
-    int16_t yv;
-    bool alive;
-
-    int16_t pic1[60+1];
-    int16_t pic2[60+1];
-
-    int16_t blank[60+1];
-   // { for tank }
-    int16_t screen;
-};
 
 typedef char stattype[1+10+1];
 
@@ -166,7 +141,7 @@ int32_t dy;
 uint16_t dx2;
 uint16_t dy2;
 
-planetype pl;
+Entity *pl; // ( a legacy slot in ents; status is hp now, the rest kept its name )
 int16_t area;
 
 bool free_; // was free free:boolean; { true means practice mission }
@@ -210,7 +185,7 @@ int16_t totalejects;
 //   SOLD(n) = the n-th soldier in spawn order, because the translated loops
 //   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
 static EntityPool ents;
-enum { K_SOLDIER = 1, K_CRUISE, K_TANK };
+enum { K_SOLDIER = 1, K_CRUISE, K_TANK, K_PLANE };
 static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
 static Entity *sold_at(int16_t n)
 {
@@ -224,7 +199,7 @@ static Entity *sold_at(int16_t n)
 //   run and kept reading it after the vehicle died, so these are spawned once,
 //   flagged EF_LEGACY, and never freed. ResetVars()/MissionSet() reset exactly
 //   the fields they always reset; the rest carry over, as they always did. )
-extern Entity *cruise, *tank;
+extern Entity *cruise, *tank, *pl;
 static Entity *LegacySlot(int16_t kind)
 {
     Entity *e = ent_spawn(&ents, kind);
@@ -236,6 +211,7 @@ static void LegacyInit()
     ent_pool_init(&ents);
     cruise = LegacySlot(K_CRUISE);
     tank = LegacySlot(K_TANK);
+    pl = LegacySlot(K_PLANE);
 }
 // ( cruisetype's x/y/xv/yv were int16_t: keep their wrap-around when stored in
 //   the entity's doubles. Every value they ever hold is a whole number. )
@@ -397,14 +373,14 @@ void ResetVars()
 
   // with pl do 
   {
-      pl.alive = false;
-      pl.status = 7;
-      pl.engine = -3;
-      pl.x = -900;
-      pl.y = 20;
-      pl.fall = 0;
-      pl.xv = 0;
-      pl.yv = 0;
+      pl->alive = false;
+      pl->hp = 7;
+      pl->engine = -3;
+      pl->x = -900;
+      pl->y = 20;
+      pl->fall = 0;
+      pl->xv = 0;
+      pl->yv = 0;
   }
 
   xv = 0;
@@ -1030,8 +1006,8 @@ void Crash()
     nosound();
     if ((cruise->x-15 < xx+ssize) && (cruise->x+30 > xx-ssize) && (cruise->y-15<yy+ssize)&&(cruise->y+30>yy-ssize) &&
             (cruise->alive)) CruiseCrash();
-    if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
-            (pl.alive)) PlCrash();
+    if ((pl->x-15 < xx+ssize) && (pl->x+30 > xx-ssize) && (pl->y-15<yy+ssize)&&(pl->y+30>yy-ssize) &&
+            (pl->alive)) PlCrash();
     if ((tank->x-15 < xx+ssize) && (tank->x + 30 > xx-ssize) && (tank->y-15<yy+ssize)&&(tank->y+30>yy-ssize) &&
             (tank->alive) && (tank->screen == onscreen)) 
     {
@@ -1610,7 +1586,7 @@ void CheckScreen()
 {
     if (enemyheli.alive) enemyheli.x = enemyheli.x - 320;
     if (cruise->alive) cruise->x = i16(cruise->x-320);
-    if (pl.alive) pl.x = pl.x-320;
+    if (pl->alive) pl->x = pl->x-320;
     onscreen = map_east(world_map, onscreen);
     x = x - 295;
     man.x = 5;
@@ -1621,7 +1597,7 @@ void CheckScreen2() // ( going west )
 {
     if (enemyheli.alive) enemyheli.x = enemyheli.x + 320;
     if (cruise->alive) cruise->x = i16(cruise->x+320);
-    if (pl.alive) pl.x = pl.x+320;
+    if (pl->alive) pl->x = pl->x+320;
     onscreen = map_west(world_map, onscreen);
     x = x + 300;
     man.x = 302;
@@ -1744,63 +1720,63 @@ void DoPlane()
 
     // with pl do
     {
-        putimage (round_(pl.x),round_(pl.y),bplane,0);
-        if (pl.engine < 0)
-            if (pl.xv > pl.engine) pl.xv = pl.xv - 1;
-        pl.x = pl.x + pl.xv;
-        pl.xv = pl.xv / 1.5;
-        pl.y = pl.y + pl.yv+pl.fall;
-        if (pl.y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
+        putimage (round_(pl->x),round_(pl->y),bplane,0);
+        if (pl->engine < 0)
+            if (pl->xv > pl->engine) pl->xv = pl->xv - 1;
+        pl->x = pl->x + pl->xv;
+        pl->xv = pl->xv / 1.5;
+        pl->y = pl->y + pl->yv+pl->fall;
+        if (pl->y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
         {
-            pl.y = 15;
-            if (pl.yv < 0) pl.yv = 0;
-            if (pl.fall < 0) pl.fall = 0;
+            pl->y = 15;
+            if (pl->yv < 0) pl->yv = 0;
+            if (pl->fall < 0) pl->fall = 0;
         }
-        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0))
+        if ((getpixel (round_(pl->x+3),round_(pl->y+12)) > 0) && (pl->x < 315) && (pl->x > 0))
         {
-            pl.y = pl.y - 4;
-            pl.yv = -pl.yv;
-            pl.fall = -pl.fall;
+            pl->y = pl->y - 4;
+            pl->yv = -pl->yv;
+            pl->fall = -pl->fall;
             noise1 = 4;
-            pl.status = pl.status - round_ (pl.fall + pl.yv);
+            pl->hp = pl->hp - round_ (pl->fall + pl->yv);
             hurtpl();
         }
-        if ((getpixel (round_(pl.x-3),round_(pl.y)) > 0) && (pl.x < 320) && (pl.x > 4)) 
+        if ((getpixel (round_(pl->x-3),round_(pl->y)) > 0) && (pl->x < 320) && (pl->x > 4)) 
         {
-            pl.x = pl.x + 4;
-            pl.xv = -pl.xv-4;
+            pl->x = pl->x + 4;
+            pl->xv = -pl->xv-4;
             noise1 = 4;
-            pl.status = pl.status - round_ (pl.fall + pl.yv + 1);
+            pl->hp = pl->hp - round_ (pl->fall + pl->yv + 1);
             hurtpl();
         }
-        if (((onscreen == 3) && (pl.x > -10) && (pl.x < 330)) || (pl.fall > 0)) 
-            if ((time_ == 10) || (time_ == 25) || (time_ == 40) || (time_ == 55)) soldeject (pl.x,pl.y);
-        if ((pl.x < 150+(3-onscreen)*320) && (pl.y < 100)) 
+        if (((onscreen == 3) && (pl->x > -10) && (pl->x < 330)) || (pl->fall > 0)) 
+            if ((time_ == 10) || (time_ == 25) || (time_ == 40) || (time_ == 55)) soldeject (pl->x,pl->y);
+        if ((pl->x < 150+(3-onscreen)*320) && (pl->y < 100)) 
             if ((onscreen > 3) && (building[1])) 
             {
                 building[1] = false;
                 TextDie (1);
             }
-        if ((pl.x < 150+(1-onscreen)*320) && (onscreen > 1)) 
+        if ((pl->x < 150+(1-onscreen)*320) && (onscreen > 1)) 
         {
-            pl.yv = -32;
-            pl.alive = false;
+            pl->yv = -32;
+            pl->alive = false;
         }
-        if (pl.fall > 1) pl.fall = 1;
-        if (pl.fall != 0) pl.fall = pl.fall + 0.02;
-        putimage (round_(pl.x),round_(pl.y),plane,0);
-        if ((pl.status < 1) || (pl.y > 199)) PlCrash();
+        if (pl->fall > 1) pl->fall = 1;
+        if (pl->fall != 0) pl->fall = pl->fall + 0.02;
+        putimage (round_(pl->x),round_(pl->y),plane,0);
+        if ((pl->hp < 1) || (pl->y > 199)) PlCrash();
     } // { with }
 }
 
 void mis19()
 {
-    tank->x = i16(round_(pl.x + 9));
-    tank->y = i16(round_(pl.y + 16));
-    if ((pl.x < 320) && (pl.x > 0)) 
+    tank->x = i16(round_(pl->x + 9));
+    tank->y = i16(round_(pl->y + 16));
+    if ((pl->x < 320) && (pl->x > 0)) 
     {
-        if ((pl.alive)) tank->screen = onscreen;
-        if ((pl.fall != 0)) // (* release tank *)
+        if ((pl->alive)) tank->screen = onscreen;
+        if ((pl->fall != 0)) // (* release tank *)
         {
             step = 1;
             tank->x = i16(tank->x + 5);
@@ -2108,7 +2084,7 @@ void Main()
             if (cruise->x < 100+(3-onscreen)*320) cruise->yv = 6;
             if ((getdotcolor(cruise->x-1,cruise->y+2) > 0) || (cruise->y > 195)) CruiseCrash();
         }
-        if (pl.alive) DoPlane();
+        if (pl->alive) DoPlane();
         if ((eject > 0) && (landed == 2)) 
             if ((y > man.y -8) && (y < man.y + 8) && (x < man.x + 10) && (x > man.x -6) && (man.cond > 0)) 
             {
@@ -2369,9 +2345,9 @@ void* gamecode(void *arg)
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);
         delay (2000);
-        if (pl.yv == -32) pl.alive = true;
+        if (pl->yv == -32) pl->alive = true;
         if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise->alive,tank->alive,pl.alive,cruise->xv,step,damage,totalejects,level,HitTotal);
+                cruise->alive,tank->alive,pl->alive,cruise->xv,step,damage,totalejects,level,HitTotal);
         else
             if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
                 Practice3();

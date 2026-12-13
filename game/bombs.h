@@ -38,20 +38,20 @@ void DeleteBomb()
 
 void PlCrash()
 {
-    pl.alive = false;
-    BlowUp (pl.x,pl.y,15);
-    BlowUp (pl.x+20,pl.y,10);
+    pl->alive = false;
+    BlowUp (pl->x,pl->y,15);
+    BlowUp (pl->x+20,pl->y,10);
     gotoxy (1,1);
     writeln_str("Plane Destroyed.         ");
 }
 
 void hurtpl()
 {
-    pl.status = pl.status - 1;
-    if (pl.status < 5) pl.engine = -2;
-    if (pl.status < 3) pl.engine = -1;
-    if (pl.status < 1) PlCrash();
-    pl.fall = pl.fall + 0.25;
+    pl->hp = pl->hp - 1;
+    if (pl->hp < 5) pl->engine = -2;
+    if (pl->hp < 3) pl->engine = -1;
+    if (pl->hp < 1) PlCrash();
+    pl->fall = pl->fall + 0.25;
 }
 
 void soldeject (double xx, double yy)
@@ -135,9 +135,9 @@ void BomCrash()
                     putpic (blank,round_(man.x),round_(man.y-4));
                 }
             }
-    if ((pl.alive)) 
-        if ((pl.x > bomb[counter].x - 21) && (pl.x < bomb[counter].x + 35) && (pl.y < bomb[counter].y + 4)
-            && (pl.y > bomb[counter].y -17)) hurtpl();
+    if ((pl->alive)) 
+        if ((pl->x > bomb[counter].x - 21) && (pl->x < bomb[counter].x + 35) && (pl->y < bomb[counter].y + 4)
+            && (pl->y > bomb[counter].y -17)) hurtpl();
     if ((enemyheli.alive) && (enemyheli.fall == false)) 
         if ((enemyheli.x > bomb[counter].x - 10) && (enemyheli.x < bomb[counter].x + 20) && (enemyheli.y < bomb[counter].y + 20) && (enemyheli.y > bomb[counter].y -7)) 
             {

@@ -35,13 +35,13 @@ void BlowUp(double xx, double yy, int16_t ssize)
     }
     if ((cruise->x-15 < xx+ssize) && (cruise->x+30 > xx-ssize) && (cruise->y-15<yy+ssize)&&(cruise->y+30>yy-ssize) &&
             (cruise->alive)) CruiseCrash();
-    if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
-            (pl.alive)) 
+    if ((pl->x-15 < xx+ssize) && (pl->x+30 > xx-ssize) && (pl->y-15<yy+ssize)&&(pl->y+30>yy-ssize) &&
+            (pl->alive)) 
     {
-        pl.status = pl.status - 2;
-        pl.fall = pl.fall + 0.75;
-        pl.engine = pl.engine / 3.0;
-        if ((pl.status < 1)) PlCrash();
+        pl->hp = pl->hp - 2;
+        pl->fall = pl->fall + 0.75;
+        pl->engine = pl->engine / 3.0;
+        if ((pl->hp < 1)) PlCrash();
     }
     if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) &&
             (enemyheli.alive)) 
