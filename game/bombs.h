@@ -58,15 +58,18 @@ void soldeject (double xx, double yy)
 {
     if (totalmen < MaxSoldiers) // ( enemyheli eject )
     {
-        inc(&totalmen);
-        sold[totalmen].x = xx + 7;
-        sold[totalmen].y = yy - 7;
-        sold[totalmen].time = 0;
-        sold[totalmen].yv = -1;
-        sold[totalmen].xv = 1;
-        sold[totalmen].cond = 3;
-        sold[totalmen].eject = 2;
-        sold[totalmen].screen = onscreen;
+        Entity *s = SoldierSpawn();
+        if (s)
+        {
+            s->x = xx + 7;
+            s->y = yy - 7;
+            s->time = 0;
+            s->yv = -1;
+            s->xv = 1;
+            s->hp = 3;
+            s->eject = 2;
+            s->screen = onscreen;
+        }
     }
 }
 
@@ -119,16 +122,16 @@ void BomCrash()
                 }
             }
     for (loop = 1; loop <= totalmen; loop++) 
-        if ((sold[loop].x>bomb[counter].x-8) && (sold[loop].x<bomb[counter].x+11) &&
-            (sold[loop].y<bomb[counter].y+8) && (sold[loop].y>bomb[counter].y-20)) 
+        if ((SOLD(loop).x>bomb[counter].x-8) && (SOLD(loop).x<bomb[counter].x+11) &&
+            (SOLD(loop).y<bomb[counter].y+8) && (SOLD(loop).y>bomb[counter].y-20)) 
             {
-                sold[loop].cond = sold[loop].cond -3;
-                if (sold[loop].time > 19) 
+                SOLD(loop).hp = SOLD(loop).hp -3;
+                if (SOLD(loop).time > 19) 
                 {
-                    sold[loop].cond = sold[loop].cond + 2;
-                    sold[loop].time = -120;
-                    sold[loop].eject = 1;
-                    putpic (blank,round_(sold[loop].x-1),round_(sold[loop].y-4));
+                    SOLD(loop).hp = SOLD(loop).hp + 2;
+                    SOLD(loop).time = -120;
+                    SOLD(loop).eject = 1;
+                    putpic (blank,round_(SOLD(loop).x-1),round_(SOLD(loop).y-4));
                     putpic (blank,round_(man.x),round_(man.y-4));
                 }
             }

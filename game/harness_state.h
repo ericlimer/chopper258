@@ -74,8 +74,9 @@ static uint64_t harness_sim_hash(void)
 
     // active soldiers
     for (int i = 1; i <= totalmen && i <= MaxSoldiers; i++) {
-        H(sold[i].x); H(sold[i].y); H(sold[i].xv); H(sold[i].yv);
-        H(sold[i].cond); H(sold[i].screen);
+        Entity *s = sold_at(i);
+        H(s->x); H(s->y); H(s->xv); H(s->yv);
+        H(s->hp); H(s->screen);   // ( hp was persontype.cond: same int16 )
     }
 
     // active bombs / missiles

@@ -22,6 +22,7 @@
 #include "base/font.h"
 #include "game/map.h"
 #include "game/terrain_model.h"
+#include "game/entity.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -204,7 +205,28 @@ int16_t status; // dunno - was status
 struct persontype man;
 int16_t totalejects;
 
-struct persontype sold[1+MaxSoldiers];
+// ( Phase 4: every enemy lives in one entity pool now; see game/entity.h.
+//   Soldiers used to be sold[1..totalmen]. They are still walked by ordinal,
+//   SOLD(n) = the n-th soldier in spawn order, because the translated loops
+//   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
+static EntityPool ents;
+enum { K_SOLDIER = 1 };
+static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
+static Entity *sold_at(int16_t n)
+{
+    Entity *e = (n <= totalmen) ? ent_nth(&ents, K_SOLDIER, n) : NULL;
+    if (!e) { memset(&sold_scratch, 0, sizeof sold_scratch); e = &sold_scratch; }
+    return e;
+}
+#define SOLD(n) (*sold_at(n))
+static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
+{
+    Entity *e = ent_spawn(&ents, K_SOLDIER);
+    if (!e) return NULL;    // ( pool full: the soldier never existed )
+    e->alive = true;
+    inc(&totalmen);
+    return e;
+}
 bool auto_; // { auto pilot }
 
 char level;
@@ -403,8 +425,7 @@ void ResetVars()
   tank.xv = 0;
   tank.yv = 0;
 
-  for (loop = 1; loop <= 10; loop++)
-      sold[loop].cond = 3;
+  ent_free_transient(&ents); // ( was sold[1..10].cond := 3 on dead slots; soldiers are freed now )
 
   auto_ = false;
   totalmen = 0;
@@ -1013,12 +1034,12 @@ void Crash()
     if ((man.x-10 < xx+ssize) && (man.x+20 > xx-ssize) && (man.y-10 < yy+ssize) && (man.y+15 > yy-ssize)) 
         man.cond = man.cond -1;
     for (loop = 1; loop <= totalmen; ++loop)
-        if ((sold[loop].x-10 < xx+ssize) && (sold[loop].x+20 > xx-ssize) && (sold[loop].y-10 < yy+ssize)
-                && (sold[loop].y+15 > yy-ssize) && (sold[loop].screen == onscreen)) 
+        if ((SOLD(loop).x-10 < xx+ssize) && (SOLD(loop).x+20 > xx-ssize) && (SOLD(loop).y-10 < yy+ssize)
+                && (SOLD(loop).y+15 > yy-ssize) && (SOLD(loop).screen == onscreen)) 
         {
-            sold[loop].cond = 0;
+            SOLD(loop).hp = 0;
             setfillstyle (1,0);
-            bar (round_(sold[loop].x-5),round_(sold[loop].y-10),round_(sold[loop].x+5),round_(sold[loop].y+1));
+            bar (round_(SOLD(loop).x-5),round_(SOLD(loop).y-10),round_(SOLD(loop).x+5),round_(SOLD(loop).y+1));
             counter = loop; // ( for delete men )
             setfillstyle (1,1);
             DeleteMan(loop);
@@ -1146,17 +1167,18 @@ void Doscreen()
       enemyheli.fall = false;
       eheli[3] = true;
       curreheli = 2;
-      inc(&totalmen);
+      Entity *s = SoldierSpawn();
 
       // with sold[totalmen] do
+      if (s)
       {
-          sold[totalmen].x = 245;
-          sold[totalmen].y = 170;
-          sold[totalmen].xv = 0;
-          sold[totalmen].yv = 0;
-          sold[totalmen].eject = 0;
-          sold[totalmen].cond = 4;
-          sold[totalmen].screen = 10;
+          s->x = 245;
+          s->y = 170;
+          s->xv = 0;
+          s->yv = 0;
+          s->eject = 0;
+          s->hp = 4;
+          s->screen = 10;
       }
     }  // { if eheli[3] }
    break;
@@ -1227,15 +1249,15 @@ void Enemyshoot()
 
     for (loop = 1; loop <= totalmen; loop++)
     {
-        if (sold[loop].screen == onscreen) 
-            if ((sold[loop].x > 0) && (sold[loop].x < 320)) 
-                if ((sold[loop].cond > 0) && (sold[loop].yv == 0) && (abs_f64(sold[loop].xv) < 0.2)) 
+        if (SOLD(loop).screen == onscreen) 
+            if ((SOLD(loop).x > 0) && (SOLD(loop).x < 320)) 
+                if ((SOLD(loop).hp > 0) && (SOLD(loop).yv == 0) && (abs_f64(SOLD(loop).xv) < 0.2)) 
                 {
                     if ((onscreen != 3)) 
-                        Fire (sold[loop].x+1,sold[loop].y-4,man.x,man.y*1.5); // ( *1.5 so it shoots a little low )
+                        Fire (SOLD(loop).x+1,SOLD(loop).y-4,man.x,man.y*1.5); // ( *1.5 so it shoots a little low )
                     else if (building[1])
-                        Fire (sold[loop].x+1,sold[loop].y-4,10,110); // ( Fire at base )
-                    else Fire (sold[loop].x+1,sold[loop].y-4,man.x,man.y*1.5);
+                        Fire (SOLD(loop).x+1,SOLD(loop).y-4,10,110); // ( Fire at base )
+                    else Fire (SOLD(loop).x+1,SOLD(loop).y-4,man.x,man.y*1.5);
                 }
     }
 
@@ -1615,13 +1637,11 @@ void ManCheck2() // ( man on ground )
 
 void DeleteMan (int16_t loop)
 {
-    int16_t counter;
-    counter = 0;
- 
-    do {
-        inc(&counter);
-        sold[loop+counter-1]=sold[loop+counter];
-    } while (!((counter + loop) >= totalmen));
+    // ( was: shift sold[loop+1..totalmen] down one, then dec(&totalmen). Freeing
+    //   the pool slot shifts spawn order the same way. Past the end, the old
+    //   shift only copied stale slots, but the dec still dropped the last man. )
+    Entity *e = ent_nth(&ents, K_SOLDIER, (loop <= totalmen) ? loop : totalmen);
+    if (e) ent_free(&ents, e);
     dec(&totalmen);
     if (totalmen < 0) totalmen = 0;
 }
@@ -1773,88 +1793,88 @@ void DoMen() //  ( enemy soldiers )
 {
 
     for (loop = 1; loop <= totalmen; ++loop) {
-        if (sold[loop].screen == onscreen) 
+        if (SOLD(loop).screen == onscreen) 
         {
-            sold[loop].time = sold[loop].time + 1;
-            if (sold[loop].x < man.x - 40) sold[loop].xv = 0.25 - sold[loop].xv;
-            if (sold[loop].x > man.x + 40) sold[loop].xv = - (0.25 - sold[loop].xv);
-            if (sold[loop].eject < 2) 
+            SOLD(loop).time = SOLD(loop).time + 1;
+            if (SOLD(loop).x < man.x - 40) SOLD(loop).xv = 0.25 - SOLD(loop).xv;
+            if (SOLD(loop).x > man.x + 40) SOLD(loop).xv = - (0.25 - SOLD(loop).xv);
+            if (SOLD(loop).eject < 2) 
             {
-                if ((getdotcolor(round_(sold[loop].x),round_(sold[loop].y+1)) == 0) &&
-                        (getdotcolor(round_(sold[loop].x+2),round_(sold[loop].y+1)) == 0)) 
-                    sold[loop].eject =1;       //          { check under sold }
-                else sold[loop].eject = 0;
+                if ((getdotcolor(round_(SOLD(loop).x),round_(SOLD(loop).y+1)) == 0) &&
+                        (getdotcolor(round_(SOLD(loop).x+2),round_(SOLD(loop).y+1)) == 0)) 
+                    SOLD(loop).eject =1;       //          { check under sold }
+                else SOLD(loop).eject = 0;
             }
-            if (sold[loop].eject == 0) 
+            if (SOLD(loop).eject == 0) 
             {
-                sold[loop].time = -120;
-                if (sold[loop].yv > 0) 
+                SOLD(loop).time = -120;
+                if (SOLD(loop).yv > 0) 
                 {
-                    if (sold[loop].yv > 1) sold[loop].yv = -sold[loop].yv/4;
-                    else sold[loop].yv = 0;
-                    sold[loop].cond = sold[loop].cond + round_(sold[loop].yv); // ( damage taken on impact )
+                    if (SOLD(loop).yv > 1) SOLD(loop).yv = -SOLD(loop).yv/4;
+                    else SOLD(loop).yv = 0;
+                    SOLD(loop).hp = SOLD(loop).hp + round_(SOLD(loop).yv); // ( damage taken on impact )
                 }
             }
-            if (sold[loop].eject == 1) sold[loop].yv = sold[loop].yv + 0.4;
-            if ((getdotcolor(round_ (sold[loop].x+1),round_ (sold[loop].y-4))>0)) // ( check head )
+            if (SOLD(loop).eject == 1) SOLD(loop).yv = SOLD(loop).yv + 0.4;
+            if ((getdotcolor(round_ (SOLD(loop).x+1),round_ (SOLD(loop).y-4))>0)) // ( check head )
             {
-                sold[loop].xv = 0;
-                sold[loop].cond = 0;
+                SOLD(loop).xv = 0;
+                SOLD(loop).hp = 0;
             }
-            if ((getdotcolor(round_(sold[loop].x-1),round_ (sold[loop].y)) > 0)) 
-                if ((sold[loop].xv < 0) && (sold[loop].cond > 0)) 
+            if ((getdotcolor(round_(SOLD(loop).x-1),round_ (SOLD(loop).y)) > 0)) 
+                if ((SOLD(loop).xv < 0) && (SOLD(loop).hp > 0)) 
                 {
-                    sold[loop].xv = 0;  // ( check left side )
-                    sold[loop].yv = -1.2;
+                    SOLD(loop).xv = 0;  // ( check left side )
+                    SOLD(loop).yv = -1.2;
                 }
-            if ((getdotcolor(round_(sold[loop].x+3),round_ (sold[loop].y)) > 0)) 
-                if ((sold[loop].xv > 0) && (sold[loop].cond > 0)) 
+            if ((getdotcolor(round_(SOLD(loop).x+3),round_ (SOLD(loop).y)) > 0)) 
+                if ((SOLD(loop).xv > 0) && (SOLD(loop).hp > 0)) 
                 {
-                    sold[loop].xv = 0;  // ( check right side )
-                    sold[loop].yv = -1.2;
+                    SOLD(loop).xv = 0;  // ( check right side )
+                    SOLD(loop).yv = -1.2;
                 }
-            putpic (pblank,round_ (sold[loop].x),round_ (sold[loop].y));
-            if (abs_f64(sold[loop].yv) < 0.3) sold[loop].yv = 0;
-            sold[loop].xv = sold[loop].xv /1.2;
-            if (sold[loop].time > 19) sold[loop].yv = 1;
-            sold[loop].x = sold[loop].x + sold[loop].xv;
-            sold[loop].y = sold[loop].y + sold[loop].yv;
-            if (sold[loop].y < 15) sold[loop].y = 15;
-            if (sold[loop].time < 20) 
-                if (abs_f64(sold[loop].xv) > 0.1) 
+            putpic (pblank,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+            if (abs_f64(SOLD(loop).yv) < 0.3) SOLD(loop).yv = 0;
+            SOLD(loop).xv = SOLD(loop).xv /1.2;
+            if (SOLD(loop).time > 19) SOLD(loop).yv = 1;
+            SOLD(loop).x = SOLD(loop).x + SOLD(loop).xv;
+            SOLD(loop).y = SOLD(loop).y + SOLD(loop).yv;
+            if (SOLD(loop).y < 15) SOLD(loop).y = 15;
+            if (SOLD(loop).time < 20) 
+                if (abs_f64(SOLD(loop).xv) > 0.1) 
                 {
-                    if (side == 0) putpic (pict1,round_ (sold[loop].x),round_ (sold[loop].y));
-                    if (side == 1) putpic (pict2,round_ (sold[loop].x),round_ (sold[loop].y));
+                    if (side == 0) putpic (pict1,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                    if (side == 1) putpic (pict2,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
                 }
-                else putpic (pict1,round_ (sold[loop].x),round_ (sold[loop].y));
+                else putpic (pict1,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
             else
             {
-                sold[loop].eject = 2;
-                sold[loop].xv = 0;
-                sold[loop].cond = 3;
-                putpic (pict3,round_ (sold[loop].x),round_ (sold[loop].y));
-                if (getdotcolor (round_ (sold[loop].x+1),round_ (sold[loop].y+2)) > 0) 
+                SOLD(loop).eject = 2;
+                SOLD(loop).xv = 0;
+                SOLD(loop).hp = 3;
+                putpic (pict3,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                if (getdotcolor (round_ (SOLD(loop).x+1),round_ (SOLD(loop).y+2)) > 0) 
                 {
-                    sold[loop].time = -120;
-                    sold[loop].eject = 0;
+                    SOLD(loop).time = -120;
+                    SOLD(loop).eject = 0;
                     setfillstyle (1,0);
-                    bar (round_ (sold[loop].x-1),round_ (sold[loop].y-10),round_ (sold[loop].x+4),round_ (sold[loop].y));
+                    bar (round_ (SOLD(loop).x-1),round_ (SOLD(loop).y-10),round_ (SOLD(loop).x+4),round_ (SOLD(loop).y));
                     // ( erase parachute )
                 }
             }
-            if (sold[loop].cond < 1) 
+            if (SOLD(loop).hp < 1) 
                 if ((abs_f64(yv) + abs_f64(xv) < 0.8)) 
-                    if ((getpixel (round_(sold[loop].x+1),round_(sold[loop].y+1)) > 0) ||
-                            (getpixel (round_(sold[loop].x),round_(sold[loop].y+1)) > 0) ||
-                            (getpixel (round_(sold[loop].x+3),round_(sold[loop].y+1)) > 0)) 
+                    if ((getpixel (round_(SOLD(loop).x+1),round_(SOLD(loop).y+1)) > 0) ||
+                            (getpixel (round_(SOLD(loop).x),round_(SOLD(loop).y+1)) > 0) ||
+                            (getpixel (round_(SOLD(loop).x+3),round_(SOLD(loop).y+1)) > 0)) 
                     {
                         gotoxy (1,1);
                         writeln_str("Soldier killed.        ");
-                        putpic (pblank,round_ (sold[loop].x),round_ (sold[loop].y));
-                        PlotDeadSold (sold[loop].x+1,sold[loop].y);
+                        putpic (pblank,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                        PlotDeadSold (SOLD(loop).x+1,SOLD(loop).y);
                         DeleteMan (loop);
                     }
-            if (sold[loop].y > 215) DeleteMan (loop);
+            if (SOLD(loop).y > 215) DeleteMan (loop);
         }
     }
     // ( of loop )

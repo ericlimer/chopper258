@@ -63,13 +63,13 @@ void BlowUp(double xx, double yy, int16_t ssize)
         dostatus2();
     }
     for (loop = 1; loop <= totalmen; loop++)
-        if ((sold[loop].x-10 < xx+ssize) && (sold[loop].x+20 > xx-ssize) && (sold[loop].y-10 < yy+ssize)
-                && (sold[loop].y+15>yy-ssize)) 
-            if ((sold[loop].screen == onscreen) && (sold[loop].cond > 0)) 
+        if ((SOLD(loop).x-10 < xx+ssize) && (SOLD(loop).x+20 > xx-ssize) && (SOLD(loop).y-10 < yy+ssize)
+                && (SOLD(loop).y+15>yy-ssize)) 
+            if ((SOLD(loop).screen == onscreen) && (SOLD(loop).hp > 0)) 
             {
-                sold[loop].cond = 0;
+                SOLD(loop).hp = 0;
                 setfillstyle (1,0);
-                bar (round_(sold[loop].x-5),round_(sold[loop].y-10),round_(sold[loop].x+5),round_(sold[loop].y+1));
+                bar (round_(SOLD(loop).x-5),round_(SOLD(loop).y-10),round_(SOLD(loop).x+5),round_(SOLD(loop).y+1));
                 setfillstyle (1,1);
                 DeleteMan (loop);
             }
