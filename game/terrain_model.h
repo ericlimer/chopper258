@@ -70,3 +70,7 @@ bool terrain_on_pad(const TerrainModel *t, int screen, double x, double y);
 // sets it yet (the campaign does, Phase 7/8); the default leaves every screen
 // friendly.
 void terrain_set_front(TerrainModel *t, int front);
+
+// Publish screen `screen`'s ground heights to the renderer's fog layer
+// (presentation only; see `fog` in base/shared.h). Called when a screen is drawn.
+void terrain_fog_publish(const TerrainModel *t, int screen);

@@ -1060,6 +1060,7 @@ void Doscreen()
     else setbkcolor(bkcolor);
   
     map_draw_terrain(world_map, onscreen); // ( terrain is map data now; hooks below stay )
+    terrain_fog_publish(world_terrain, onscreen); // ( fog: presentation only, never in fb )
 
     switch (onscreen) {
    case 0: // ( Mark Currie Zone: its text is map data, the rearm is a screen hook )

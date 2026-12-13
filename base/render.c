@@ -62,6 +62,44 @@ static PixelType pixlut[16][4][256][4];
 
 #include "include/base/render_proto.h"
 
+struct Fog fog = { .enabled = false, .top = 200 };
+
+// 4x4 ordered dither. Fog thickens with depth below its top, to at most 6 of
+// every 16 pixels, so the terrain still reads through it.
+static const uint8_t bayer4[4][4] = {
+    {  0,  8,  2, 10 },
+    { 12,  4, 14,  6 },
+    {  3, 11,  1,  9 },
+    { 15,  7, 13,  5 },
+};
+
+// Paint the fog over the open air (color 0) between fog.top and the ground, in
+// the palette's color 3. Strictly CGA: the mist is a dither of an existing ink.
+static void render_fog(PixelType *base, int pitch_px)
+{
+    int top = fog.top;
+    if (top < 0) top = 0;
+    if (top >= 200) return;
+    uint32_t c = 0xff000000 | cga_color_triplets[cga_palettes[fb.palette][3]];
+    PixelType ink = (PixelType) c;
+    if (sizeof(PixelType) == 2)
+        ink = (PixelType) ((((c >> 28) & 0xf) << 12) | (((c >> 20) & 0xf) << 8) |
+                           (((c >> 12) & 0xf) << 4) | ((c >> 4) & 0xf));
+
+    for (int x = 0; x < 320; x++) {
+        int g = fog.ground[x];
+        if (g > 200) g = 200;
+        for (int y = top; y < g; y++) {
+            int level = 1 + (y - top) / 4;        // 1..6 of 16
+            if (level > 6) level = 6;
+            if (bayer4[y & 3][x & 3] >= level) continue;
+            uint8_t byte = fb.pixels[y * BYTES_PER_LINE + x / 4];
+            if ((byte >> ((3 - x % 4) * 2)) & 3) continue;   // only open air
+            base[y * pitch_px + x] = ink;
+        }
+    }
+}
+
 // Initialize Rendering
 //     Init SDL and create a window of the right dimensions
 //     Create a streaming texture to blit pixels onto
@@ -132,6 +170,7 @@ void render()
     PixelType *out;
     int pitch;
     SDL_LockTexture(texture, NULL, (void**) &out, &pitch);
+    PixelType *base = out;
 
     int64_t tick = threadnanos();
 
@@ -140,6 +179,8 @@ void render()
         memcpy(out, &pixlut[fb.bkcolor][fb.palette][fb.pixels[i]], sizeof(PixelType) * 4);
         out += 4; // 4 pixels (not bytes)
     }
+
+    if (fog.enabled) render_fog(base, pitch / (int) sizeof(PixelType));
 
     int64_t tock = threadnanos();
 

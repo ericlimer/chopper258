@@ -103,6 +103,7 @@ int main(int argc, char **argv)
     input_init();
     font_init();
     derive_terrain(map);
+    fog.enabled = harness_fog();
     render_init(harness_renderscale());
     sound_init();
 

@@ -221,3 +221,21 @@ int terrain_slots(const TerrainModel *t, int screen, int *xs, int max)
     }
     return count;
 }
+
+// --------------------------------------------------------------- fog ----
+void terrain_fog_publish(const TerrainModel *t, int screen)
+{
+    const TerrainScreen *s = find(t, screen);
+    int lo = TERRAIN_H, hi = 0;   // highest and lowest ground on the screen
+    for (int x = 0; x < TERRAIN_W; x++) {
+        int g = s ? s->ground[x] : TERRAIN_NO_GROUND;
+        fog.ground[x] = (int16_t) g;
+        if (g > 0 && g < TERRAIN_NO_GROUND) {
+            if (g < lo) lo = g;
+            if (g > hi) hi = g;
+        }
+    }
+    // The fog bank settles in the valleys: its top sits a third of the way down
+    // from the highest ground to the lowest. A screen without ground gets none.
+    fog.top = (int16_t) (lo < hi ? lo + (hi - lo) / 3 : TERRAIN_H);
+}

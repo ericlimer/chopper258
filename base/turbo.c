@@ -139,6 +139,7 @@ void cleardevice()
 {
     set_font_size(0);
     clear_framebuffer();
+    fog.top = 200;   // ( a cleared screen has no fog until Doscreen publishes it: Phase 3 )
 }
 
 // Another graphics resetting routine.

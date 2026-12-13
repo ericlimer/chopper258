@@ -28,6 +28,19 @@ struct FrameBuffer
 typedef struct FrameBuffer FrameBuffer;
 extern FrameBuffer fb;
 
+// Fog (Phase 3, issue #5): a presentation-only weather layer. The game thread
+// publishes the ground heights of the screen on show (terrain_fog_publish), and
+// render() mists the open air in the valleys, from `top` down to the ground.
+// It is never written to fb, so it can't touch collision or either digest.
+// Unsynchronized, like fb. Off unless --fog.
+struct Fog
+{
+    bool    enabled;
+    int16_t top;            // fog starts at this y; 200 = no fog on this screen
+    int16_t ground[320];    // ground height per column (200 = none)
+};
+extern struct Fog fog;
+
 // main thread inits fonts with this entry point
 void font_init();
 
