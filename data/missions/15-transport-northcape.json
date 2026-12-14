@@ -1,0 +1,47 @@
+{
+  "id": 15,
+  "name": "MISSION  15A",
+  "verb": "intercept",
+  "advisory_difficulty": 3,
+  "offer_slot": 4,
+  "briefing": {
+    "text": "We've spotted an enemy transport plane flying west at 200 mph. It is located 3 miles west of North Cape Base. We suspect it is planning to bomb Ocale Base. Your mission is to destroy the transport plane before it reaches Ocale Base.\nGood luck!"
+  },
+  "setup": [
+    {"set_step": 5},
+    {"set_scene": "night", "if": {"roll": [0, 4]}},
+    {"spawn": "plane"}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "entity_dead": "plane", "building_alive": 1},
+      "text": [" You destroyed the enemy transport",
+               "plane returned home alive. The",
+               "General is very happy about it."],
+      "score": 115, "hate": 0 },
+    { "when": {"pilot_alive": true, "entity_dead": "plane", "building_alive": 1, "rank_in": ["Private", "2nd Liut.", "1st Liut."]},
+      "text": [{"y": 67, "text": "This could mean a promotion."}] },
+    { "when": {"pilot_alive": true, "entity_dead": "plane", "building_dead": 1},
+      "text": [" You destroyed the enemy transport",
+               "plane and returned home alive. But",
+               "Ocale Base was destroyed."],
+      "score": 35, "hate": 1 },
+    { "when": {"entity_alive": "plane", "pilot_alive": true},
+      "text": ["   The plane wasn't destroyed.",
+               "Next time do your mission before",
+               "returning home. I guess we'll have",
+               "to get a better pilot next time."],
+      "score": 5, "hate": 2 },
+    { "when": {"entity_dead": "plane", "pilot_alive": false},
+      "text": ["   The plane was destroyed, but so",
+               "were you. You will be remembered."],
+      "score": 50, "hate": -1 },
+    { "when": {"entity_alive": "plane", "pilot_alive": false},
+      "text": [" The plane was not destroyed,",
+               "and you were tragically killed in",
+               "action."],
+      "score": 5, "hate": -1 }
+  ],
+  "office": {
+    "base_lost": [" They believe the enemy plane", " bombed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

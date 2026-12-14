@@ -234,7 +234,6 @@ static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
 }
 bool auto_; // { auto pilot }
 
-char level;
 
 int16_t pilnum; // { pilot number }
 struct pilottype pilot;
@@ -281,7 +280,7 @@ uint16_t time8;
 
 struct bombtype bomb[1+MaxBomb];
 
-char lvl; // { level }
+char fire_cadence; // ( was lvl, from the retired `level`: enemy shots per second, 0..3. Per mission now. )
 const char *scene; // { day, midday, night }
 
 int16_t loop;
@@ -310,6 +309,8 @@ void DoMouse();
 int16_t looop;
 void ToggleMouse();
 
+// Missions are data (Phase 5): data/missions/*.json, loaded by the entry point.
+#include "mission_game.h"
 #include "mouse.h"
 #include "vehicles.h"
 #include "people.h"
@@ -374,7 +375,7 @@ void ResetVars()
   for (loop = 1; loop <= NumofBuildings; ++loop)
       building[loop] = true;
 
-  if (mis != 3) curreheli = 0;
+  if (!(cur_mission && cur_mission->keeps_curreheli)) curreheli = 0; // ( was mis != 3: the previous mission's quirk )
   y = 163;
   counter2 = 0;
   splash = false;
@@ -448,15 +449,6 @@ void ResetVars()
 
 }
 
-void ResetVars2()
-{
-    if (level == '1') ammo = 150;
-    if (level == '2') ammo = 75;
-    if (level == '3') ammo = 50;
-    if (level == '1') lvl = 1;
-    if (level == '2') lvl = 2;
-    if (level == '3') lvl = 3;
-}
 
 void CheckBuildings() // ( Check to see if Buildings are blown up )
 {
@@ -1085,9 +1077,7 @@ void Crash()
         landed = 0;
         status = 4;
         fall = 0;
-        ammo = 20;
-        if (level == '1') ammo = 50;
-        if (level == '2') ammo = 40;
+        ammo = (int16_t) loadout.eject_recovery; // ( was 20, or 50/40 by level )
         auto_ = true;
         fall = 0;
     }
@@ -1220,8 +1210,6 @@ void Doscreen()
   case 11 :
    
     if (building[8]) DrawBuilding (200,149);
-    if (mis == 8)
-        if (step == 0) draw (50,174,51,174,2);
    break;
   case 12 :
     if (building[9]) DrawTower();
@@ -1247,6 +1235,7 @@ void Doscreen()
    break;
     } 
 
+  mission_event(EV_SCREEN_DRAWN); // ( Phase 5: was mission 8's capsule in case 11 )
   EntitiesEnterScreen(); // ( Phase 4: map placements, then data kinds drawn )
   gotoxy (29,23);
   write_str_i16("AMMO:",ammo);
@@ -1308,7 +1297,7 @@ void Enemyshoot()
         else if ((eh->alive) && (eh->x < 400) && (eh->y < man.y + 20)) 
             Fire (eh->x+3,eh->y-20,man.x,man.y+5);
     }
-    if (mis == 3) 
+    if (cur_mission && cur_mission->helis_strafe_base) // ( was mis == 3 )
         FOR_HELIS(eh)
         if ((eh->alive) && (eh->x < 250) && (onscreen == 3)) 
             Fire (eh->x+3,eh->y+8,33,140);
@@ -1713,9 +1702,7 @@ void Rearm()
     delay (2000);
     if (landed == 2) 
     {
-        if (level == '1') ammo = 150;
-        if (level == '2') ammo = 75;
-        if (level == '3') ammo = 50;
+        ammo = (int16_t) loadout.rearm; // ( was 150/75/50 by level )
         ammo2 = 5;
         ammo3 = 5;
     }
@@ -1732,7 +1719,7 @@ void Rearm()
         man.cond = 3;
         dostatus();
     }
-    if (!(onscreen == 15) || !(mis == 6)) 
+    if (!mission_claims_rearm(onscreen)) // ( was: not mission 6 at NorthCape )
     {
         gotoxy (1,2);
         writeln_str("Are you returning? (Y/N) ");
@@ -1748,15 +1735,7 @@ void Rearm()
             writeln_str("                               ");
         }
     }
-    else if (step == 0)
-    {
-        gotoxy (1,1);
-        step = 1;
-        CalcTime();
-        if (CalcDif < 120) step = 2;
-        writeln_str("Device transferred.    ");
-        delay (1500);
-    }
+    else mission_event(EV_REARM); // ( was mission 6's device transfer )
 }
 
 void DoPlane()
@@ -1966,15 +1945,7 @@ void CruiseCrash()
     gotoxy (1,1);
     writeln_str("Missile destroyed.     ");
     cruise->alive = false;
-    if (mis == 18) 
-    {
-        setbkcolor (15);
-        setbkcolor (bkcolor);
-        palette (3);
-        palette (2);
-        if ((cruise->x < x + 70) && (cruise->x > x - 70)) step = 1;
-        if ((cruise->x < 700+(3-onscreen)*320)) step = 2;
-    }
+    mission_event(EV_CRUISE_DESTROYED); // ( was mission 18's fallout )
     BlowUp(cruise->x+3,cruise->y,20);
     BlowUp(cruise->x+3,cruise->y+5,20);
     if ((cruise->x < 100+(3-onscreen)*320) && (cruise->y > 100)) 
@@ -2156,11 +2127,7 @@ void Main()
                 auto_ = false;
                 yv = 0;
                 xv = 0;
-                switch(level) {
-                    case '1' : ammo = 40; break;
-                    case '2' : ammo = 30; break;
-                    case '3' : ammo = 20; break;
-                }
+                ammo = (int16_t) loadout.pickup; // ( was 40/30/20 by level )
 
                 gotoxy (1,1);
                 writeln_str("Picked Up!             ");
@@ -2181,14 +2148,14 @@ void Main()
         EntitiesThink(); // ( Phase 4: data kinds on this screen )
         inc(&time_);
         if (time_ == 20) Enemyshoot();
-        if ((lvl == 1) && (time_ == 35) && (x > 0) && (x < 320)) 
+        if ((fire_cadence == 1) && (time_ == 35) && (x > 0) && (x < 320)) 
         {
             plot (250,125,0);
             if ((onscreen == 6) && (building[2])) Fire(250,125,x,y);
             if ((onscreen == 12) && (building[9])) Fire(250,125,x,y);
         }
-        if ((time_ == 35) && (lvl > 1)) Enemyshoot();
-        if ((time_ == 50) && (lvl == 3)) Enemyshoot();
+        if ((time_ == 35) && (fire_cadence > 1)) Enemyshoot();
+        if ((time_ == 50) && (fire_cadence == 3)) Enemyshoot();
         if (time_ > 59) 
         {
             time_ = 0;
@@ -2201,25 +2168,9 @@ void Main()
                 gotoxy (1,1);
                 writeln_str("Night Mission.  ");
             }
-        if ((time_ == 5) && (time_ == 2)) 
-            if ((mis == 1) || (mis == 6)) 
-            {
-                gotoxy (1,1);
-                writeln_str("Hurry Up!            ");
-            }
-        if ((onscreen == 11) && (mis == 8)) 
-        {
-            if ((eject > 0) && (man.x > 49) && (man.x < 54) && (man.y > 170)) 
-                if (step == 0)
-                {
-                    draw (50,174,51,174,0);
-                    gotoxy (1,1);
-                    step = 1;
-                    writeln_str("Capsule Retrieved.       ");
-                }
-            if ((eject == 0) && (y > 150) && (x > 40) && (x < 60) && (step == 0)) 
-                draw (50,174,51,174,2);
-        }
+        // ( A "Hurry Up!" for missions 1 and 6 sat here behind time_ == 5 && time_ == 2,
+        //   which is never true. It never showed; Phase 5 dropped it with the mission ids. )
+        mission_event(EV_TICK); // ( Phase 5: was mission 8's capsule pickup )
         { Entity *eh; FOR_HELIS(eh)
         if ((eh->alive) && (onscreen > 3) && ((onscreen-4) * 320+eh->x < 0) && (time_ == 30) &&
                 ((onscreen-4) * 320+eh->x > -320) && (building[1])) 
@@ -2315,23 +2266,23 @@ void DoMouse()
 void Start()
 {
     ResetVars();
-    TitleScreen(&level,&pilnum,&pilot,&free_);
+    TitleScreen(&pilnum,&pilot,&free_);
 
     InitMouse();
-    ResetVars2();
 
     mis = 0;
+    cur_mission = NULL;
 
     if (!free_)
     {
-        Mission(&scene, &mis);
+        ChooseMission(&scene, &mis); // ( sets cur_mission )
+        ApplyLoadout();        // ( was ResetVars2(): ammo and fire cadence from `level` )
     }
     else
     {
         Practice();
         scene = "day";
-        ammo = 150;
-        level = '1';
+        ApplyLoadout();        // ( was ammo = 150; level = '1' )
 
         for (loop = 2; loop <= 10; ++loop) {
             eheli[loop] = true;
@@ -2397,8 +2348,7 @@ void* gamecode(void *arg)
             freemem(hole.image[loop],hole.size[loop]);
         delay (2000);
         if (pl->yv == -32) pl->alive = true;
-        if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise->alive,tank->alive,pl->alive,cruise->xv,step,damage,totalejects,level,HitTotal);
+        if (free_ == false) MissionResults (&pilot,cur_mission,onscreen,CalcDif,man.cond,damage,HitTotal);
         else
             if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
                 Practice3();
@@ -2418,3 +2368,4 @@ void* gamecode(void *arg)
 }
 
 #include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )
+#include "mission_selftest.h"  // ( --mission-selftest: the missions against the code they replaced, Phase 5 )

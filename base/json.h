@@ -33,6 +33,8 @@ int      json_key_at(const Json *j, int object, int k);
 bool     json_eq(const Json *j, int node, const char *s);
 // An integral number that fits in a long. False for anything else.
 bool     json_long(const Json *j, int node, long *out);
+// The literal true or false. False for anything else.
+bool     json_bool(const Json *j, int node, bool *out);
 // Newly malloc'd, unescaped copy of a string node, or NULL if it isn't a string
 // (or uses a \u escape -- content is ASCII, the CGA font has nothing else).
 char    *json_strdup(const Json *j, int node);

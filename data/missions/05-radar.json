@@ -1,0 +1,36 @@
+{
+  "id": 5,
+  "name": "MISSION  5A",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 2,
+  "briefing": {
+    "text": "The Enemy Radar has made it impossible for suprise attacks against them. An upcoming attack will require the radar to be destroyed. Your mission is to destroy the enemy radar located 5 miles east of Ocale Base (our base) then return home safely. Good luck."
+  },
+  "outcomes": [
+    { "when": {"pilot_alive": true, "building_dead": 4},
+      "text": [" You destroyed the radar. It will",
+               "take at least 7 days for them to",
+               "replace it. Now we can initiate",
+               "our surprise attack. Good work!"],
+      "score": 70, "hate": 0 },
+    { "when": {"building_alive": 4, "pilot_alive": true},
+      "text": ["   The radar wasn't destroyed!",
+               "Always do your mission before",
+               "returning home. I guess we'll have",
+               "to get a real pilot to do the job.",
+               "The General would like to say some-",
+               "thing to you. He's in his office."],
+      "score": 1, "hate": 2 },
+    { "when": {"building_dead": 4, "pilot_alive": false},
+      "text": ["   The radar was destroyed but you",
+               "were tragically killed. You will be",
+               "remembered."],
+      "score": 45, "hate": -1 },
+    { "when": {"building_alive": 4, "pilot_alive": false},
+      "text": [" The radar was not destroyed,",
+               "and you were tragically killed in",
+               "action. You will be remembered."],
+      "score": 2, "hate": -1 }
+  ]
+}

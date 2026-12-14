@@ -23,6 +23,7 @@ static bool         s_debug       = false;
 static bool         s_dump_terrain = false;
 static bool         s_dump_terrain_model = false;
 static bool         s_entity_selftest = false;
+static bool         s_mission_selftest = false;
 static bool         s_fog          = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
@@ -33,6 +34,10 @@ static const char *s_data_dir = NULL;
 // Map file hash: record = what this run loaded; replay = what the .rec says.
 static uint64_t s_map_hash      = 0;
 static bool     s_rec_map_known = false;
+// Missions (Phase 5) are hashed separately: recordings made before them carry
+// no "missions" line and are not checked against it.
+static uint64_t s_missions_hash      = 0;
+static bool     s_rec_missions_known = false;
 
 static char s_rec_path[1024];
 static char s_digest_path[1024];
@@ -151,6 +156,9 @@ static void load_rec(const char *path)
         } else if (strncmp(line, "map ", 4) == 0) {
             s_map_hash = strtoull(line + 4, NULL, 16);
             s_rec_map_known = true;
+        } else if (strncmp(line, "missions ", 9) == 0) {
+            s_missions_hash = strtoull(line + 9, NULL, 16);
+            s_rec_missions_known = true;
         } else if (strncmp(line, "kp_calls ", 9) == 0) {
             s_kp_calls = strtoull(line + 9, NULL, 0);
         } else if (strncmp(line, "kp_true", 7) == 0) {
@@ -184,6 +192,7 @@ static void write_rec(void)
     fprintf(f, "world %llu\n", (unsigned long long) s_seed_world);
     fprintf(f, "play %llu\n",  (unsigned long long) s_seed_play);
     fprintf(f, "map %016llx\n", (unsigned long long) s_map_hash);
+    fprintf(f, "missions %016llx\n", (unsigned long long) s_missions_hash);
     fprintf(f, "kp_calls %llu\n", (unsigned long long) s_kp_calls);
     for (size_t i = 0; i < s_kp_true_n; ) {
         fprintf(f, "kp_true");
@@ -223,6 +232,7 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--dump-terrain") == 0) s_dump_terrain = true;
         else if (strcmp(a, "--dump-terrain-model") == 0) s_dump_terrain_model = true;
         else if (strcmp(a, "--entity-selftest") == 0) s_entity_selftest = true;
+        else if (strcmp(a, "--mission-selftest") == 0) s_mission_selftest = true;
         else if (strcmp(a, "--fog")      == 0) s_fog = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
@@ -246,7 +256,7 @@ void harness_init_from_args(int argc, char **argv)
 
     if (force_virtual)                         s_clock = CLK_VIRTUAL;
     else if (force_paced)                      s_clock = CLK_PACED;
-    else if (s_headless || s_rec == REC_REPLAY) s_clock = CLK_VIRTUAL;
+    else if (s_headless || s_rec == REC_REPLAY || s_mission_selftest) s_clock = CLK_VIRTUAL;
     else                                       s_clock = CLK_PACED;
 
     if (s_rec == REC_REPLAY) {
@@ -275,6 +285,7 @@ bool         harness_is_debug(void)    { return s_debug; }
 bool         harness_dump_terrain(void){ return s_dump_terrain; }
 bool         harness_dump_terrain_model(void){ return s_dump_terrain_model; }
 bool         harness_entity_selftest(void)   { return s_entity_selftest; }
+bool         harness_mission_selftest(void)  { return s_mission_selftest; }
 bool         harness_fog(void)         { return s_fog; }
 const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }
@@ -473,4 +484,15 @@ FILE *harness_fopen_output(const char *path)
     // Record and replay must not persist to the real save; discard the write.
     if (s_rec != REC_OFF) return fopen("/dev/null", "wb");
     return fopen(path, "wb");
+}
+
+void harness_set_missions_hash(uint64_t hash)
+{
+    if (s_rec == REC_RECORD) { s_missions_hash = hash; return; }
+    if (s_rec != REC_REPLAY || !s_rec_missions_known || hash == s_missions_hash) return;
+    fprintf(stderr, "REPLAY FAIL: %s was recorded against different missions (data/missions/; "
+            "recorded %016llx, loaded %016llx). Content is part of the input: re-record the "
+            "golden if the change was intended.\n",
+            s_rec_path, (unsigned long long) s_missions_hash, (unsigned long long) hash);
+    exit(1);
 }

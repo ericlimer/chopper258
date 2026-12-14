@@ -1,0 +1,65 @@
+{
+  "id": 18,
+  "name": "MISSION  3B",
+  "verb": "intercept",
+  "advisory_difficulty": 4,
+  "offer_slot": 2,
+  "briefing": {
+    "text": "We've spotted an enemy cruise missile on our radar. It's headed for Ocale base. It's located 7 miles east of Ocale Base going 200 MPH west. We believe that it has a nuclear warhead. It must be destroyed at least 2 miles away from our base to avoid contamination. Return home after mission complete."
+  },
+  "setup": [
+    {"spawn": "cruise", "x": 2000, "y": 50, "xv": -3, "yv": -1}
+  ],
+  "triggers": [
+    { "on": "cruise_destroyed",
+      "then": [
+        {"flash": true},
+        {"set_step": 1, "if": {"cruise_near_chopper": 70}},
+        {"set_step": 2, "if": {"cruise_world_x_lt": 700}}
+      ] }
+  ],
+  "outcomes": [
+    { "when": {"building_dead": 1},
+      "text": ["  Ocale Base was destroyed.",
+               "  You have failed."],
+      "score": 2, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise"},
+      "text": [" You destroyed the cruise missile"],
+      "score": 150, "hate": 0 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": true},
+      "text": [" and returned home safely."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": true, "step": 0},
+      "text": [" Great Job!"],
+      "line": 2 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": true, "step": 1},
+      "text": [" Though the explosion of the",
+               " missile was far enough away",
+               " from our base, your chopper",
+               " wasn't. You are contaminated."],
+      "line": 2, "add_score": -35, "pilot_status": "C" },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": true, "step": 2},
+      "text": [" The explosion of the missile",
+               " wasn't far enough away from",
+               " our base. You and the rest of",
+               " us are contaminated."],
+      "line": 2, "hate": -3, "pilot_status": "C" },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": false},
+      "text": [" but were killed in action."],
+      "line": 1, "score": 40, "hate": -1 },
+    { "when": {"building_alive": 1, "entity_alive": "cruise", "pilot_alive": true},
+      "text": [" You didn't finish your mission!!",
+               " You were supposed to destroy the",
+               " cruise missile, it will be here",
+               " any time now."],
+      "score": 0, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_alive": "cruise", "pilot_alive": false},
+      "text": [" You didn't destroy the cruise",
+               "missle and were killed. You will",
+               "be remembered."],
+      "score": 2, "hate": -1 }
+  ],
+  "office": {
+    "base_lost": [" They believe the enemy plane", " bombed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

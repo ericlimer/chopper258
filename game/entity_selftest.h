@@ -31,7 +31,7 @@ static void st_free_holes(void)
     st_holes = false;
 }
 
-// ( A mission-shaped start without the title screen: day, level 1, no screen
+// ( A mission-shaped start without the title screen: day, WIMP loadout, no screen
 //   hooks spawning the legacy heli, chopper hovering at (cx, cy). )
 static void st_mission(int16_t screen, double cx, double cy)
 {
@@ -39,8 +39,9 @@ static void st_mission(int16_t screen, double cx, double cy)
     st_free_holes();
     ResetVars();
     st_holes = true;
-    level = '1';
-    ResetVars2();
+    cur_mission = NULL;
+    ApplyLoadout();
+    fire_cadence = 1;   // ( what level '1' gave; ApplyLoadout() gives practice 0 )
     mis = 0;
     scene = "day";
     setgraphmode (2);

@@ -18,6 +18,7 @@
 #include "game/terrain_model.h"
 #include "game/entity.h"
 #include "game/entity_def.h"
+#include "game/mission.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -43,6 +44,9 @@ int64_t clocknanos();
 static void run_game_thread();
 static Map *load_world_map(void);
 static EntityDefs *load_entity_defs(void);
+static Missions *load_missions(void);
+bool game_set_missions(const Missions *ms, char *err, size_t errlen);   // game/mission_game.h
+int  mission_selftest(void);                     // game/mission_selftest.h
 bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen);   // game/entity_game.h
 void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
@@ -74,6 +78,15 @@ int main(int argc, char **argv)
         }
     }
     harness_set_map_hash(harness_fnv(map_file_hash(map), &defs->hash, sizeof defs->hash));
+    {
+        char err[512];
+        Missions *ms = load_missions();
+        if (!game_set_missions(ms, err, sizeof err)) {
+            fprintf(stderr, "chopper258: bad mission content: %s\n", err);
+            exit(2);
+        }
+        harness_set_missions_hash(ms->hash);
+    }
 
     // Terrain snapshot: draw every screen headless, print hashes, exit. No SDL.
     if (harness_dump_terrain())
@@ -101,6 +114,14 @@ int main(int argc, char **argv)
         font_init();
         derive_terrain(map);
         return entity_selftest();
+    }
+
+    // Mission checks: the data-driven missions against the code they replaced.
+    if (harness_mission_selftest())
+    {
+        font_init();
+        derive_terrain(map);
+        return mission_selftest();
     }
 
     // Headless: no SDL window, no audio thread. Drive the game thread's entry
@@ -187,6 +208,20 @@ static EntityDefs *load_entity_defs(void)
         exit(2);
     }
     return d;
+}
+
+// Missions (Phase 5): data/missions/*.json.
+static Missions *load_missions(void)
+{
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/missions", dir);
+    Missions *ms = missions_load(path, err, sizeof err);
+    if (!ms) {
+        fprintf(stderr, "chopper258: cannot load the missions: %s\n", err);
+        exit(2);
+    }
+    return ms;
 }
 
 static Map *load_world_map(void)

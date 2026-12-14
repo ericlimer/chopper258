@@ -58,6 +58,7 @@ bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
 bool         harness_dump_terrain_model(void); // --dump-terrain-model
 bool         harness_entity_selftest(void);    // --entity-selftest
+bool         harness_mission_selftest(void);   // --mission-selftest
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);
@@ -106,6 +107,8 @@ void harness_finish(int status);
 // front instead of diverging at some confusing tick. Recordings made before
 // maps were data have no hash and are not checked.
 void harness_set_map_hash(uint64_t hash);
+// Same, for data/missions/ (a separate "missions" line; older recordings have none).
+void harness_set_missions_hash(uint64_t hash);
 
 // --- external file isolation ---------------------------------------------
 // The game's only external state is pilots.txt (the roster). Roster selection

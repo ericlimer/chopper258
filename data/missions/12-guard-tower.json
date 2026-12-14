@@ -1,0 +1,37 @@
+{
+  "id": 12,
+  "name": "MISSION  12A",
+  "verb": "destroy",
+  "advisory_difficulty": 1,
+  "offer_slot": 1,
+  "briefing": {
+    "text": "An attack on enemy territory is in the planning. First the enemy guard tower must be destroyed. It is located 3 miles (3 screens) west of North Cape Base. Fly directly over it and release as many bombs as it takes.  Return home to North Cape Base when mission complete. Good luck, pilot."
+  },
+  "setup": [
+    {"set_step": 5}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "building_dead": 9},
+      "text": [" You destroyed the enemy guard tower",
+               "and returned home alive. Good Job!",
+               "The General would like to congratulate",
+               "you."],
+      "score": 45, "hate": 0 },
+    { "when": {"building_alive": 9, "pilot_alive": true},
+      "text": ["   The tower wasn't destroyed!",
+               "Next time do your mission before",
+               "returning home! I guess we'll have",
+               "to get REAL pilot to do the job."],
+      "score": 1, "hate": 2 },
+    { "when": {"building_dead": 9, "pilot_alive": false},
+      "text": ["   The tower was destroyed, but you",
+               "were taken out too. Good try. You",
+               "will be remembered for trying."],
+      "score": 25, "hate": -1 },
+    { "when": {"building_alive": 9, "pilot_alive": false},
+      "text": [" The tower was not destroyed,",
+               "and you were tragically killed in",
+               "action. You will be remembered."],
+      "score": 2, "hate": -1 }
+  ]
+}

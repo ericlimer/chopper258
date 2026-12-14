@@ -1,0 +1,65 @@
+{
+  "id": 8,
+  "name": "MISSION  8A",
+  "verb": "retrieve",
+  "advisory_difficulty": 3,
+  "offer_slot": 2,
+  "briefing": {
+    "text": "Thirty minutes ago a transport helicopter was shot down. It was carrying a top secret capsule. Luckily the capsule was ejected before the plane went down.\nYour mission is to recover the capsule and return it safely to NorthCape Base which is located 12 miles east of Ocale Base. The RED capsule is located approx. 8 miles east of Ocale Base. You must exit your aircraft and personally retrieve the capsule.",
+    "bottom": 165
+  },
+  "setup": [
+    {"set_scene": "night", "if": {"roll": [0, 6]}}
+  ],
+  "triggers": [
+    { "on": "screen_drawn", "when": {"screen": 11, "step": 0},
+      "then": [
+        {"draw": [50, 174, 51, 174, 2]}
+      ] },
+    { "on": "tick", "when": {"screen": 11, "ejected": true, "man_in_rect": [49, 170, 54, 32767], "step": 0},
+      "then": [
+        {"draw": [50, 174, 51, 174, 0]},
+        {"set_step": 1},
+        {"message": "Capsule Retrieved.       "}
+      ] },
+    { "on": "tick", "when": {"screen": 11, "ejected": false, "heli_in_rect": [40, 150, 60, 32767], "step": 0},
+      "then": [
+        {"draw": [50, 174, 51, 174, 2]}
+      ] }
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "step": 1, "screen": 15},
+      "text": [" You picked up the top secret",
+               "capsule and returned it to",
+               "NorthCape Base. The General",
+               "is very pleased."],
+      "score": 130, "hate": 0 },
+    { "when": {"pilot_alive": true, "step": 1, "screen": 15, "rank_in": ["Private", "2nd Liut.", "1st Liut."]},
+      "text": [{"y": 67, "text": "This could mean a promotion."}] },
+    { "when": {"pilot_alive": true, "step": 1, "screen": 3},
+      "text": [" You picked up the top secret",
+               "capsule but, you returned it",
+               "to the wrong base! You were",
+               "supposed to return it to",
+               "NorthCape Base."],
+      "score": 133, "hate": 1 },
+    { "when": {"step": 0, "pilot_alive": true},
+      "text": ["   The capsule wasn't retrieved!",
+               "Next time do your mission before",
+               "returning home. I guess will have",
+               "to get some other pilot to do the",
+               "job. The General wants you in his",
+               "office."],
+      "score": 0, "hate": 2 },
+    { "when": {"step": 1, "pilot_alive": false},
+      "text": [" The capsule was retrieved but you",
+               "were tragically killed. You will",
+               "be remembered for your courage."],
+      "score": 75, "hate": -1 },
+    { "when": {"step": 0, "pilot_alive": false},
+      "text": [" You were killed before getting",
+               "a chance to retrieve the secret",
+               "capsule. You will be remebered."],
+      "score": 3, "hate": -1 }
+  ]
+}

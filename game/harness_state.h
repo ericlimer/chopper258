@@ -71,7 +71,11 @@ static uint64_t harness_sim_hash(void)
 
     // world / mission state
     H(onscreen); H(step); H(side); H(time_); H(time2);
-    H(mis); H(level); H(lvl);
+    // ( Phase 5 retired `level`. Its byte stays, fixed at '1': every golden was
+    //   recorded at '1' (WIMP), whose ammo the missions' default loadout now
+    //   gives, so the old trails stay comparable. The ammo itself is hashed above,
+    //   and the fire cadence (was `lvl`) is the next byte. )
+    { char level_ = '1'; H(mis); H(level_); H(fire_cadence); }
     H(HitTotal); H(totalejects); H(totalmen);
     H(noise1); H(noise2); H(noise3);
     H(area); H(counter2); H(CalcDif);

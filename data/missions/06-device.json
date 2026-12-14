@@ -1,0 +1,52 @@
+{
+  "id": 6,
+  "name": "MISSION  6A",
+  "verb": "supply",
+  "advisory_difficulty": 3,
+  "offer_slot": 1,
+  "briefing": {
+    "text": "A special military device must be sent to NorthCape base located 12 miles east of Ocale Base. It must be sent in less than 2 minutes. Return home to Ocale Base when mission complete. Good luck."
+  },
+  "setup": [
+    {"set_scene": "night", "if": {"roll": [0, 6]}}
+  ],
+  "triggers": [
+    { "on": "rearm", "when": {"screen": 15, "step": 0},
+      "then": [
+        {"set_step": 1},
+        {"set_step": 2, "if": {"elapsed_lt": 120}},
+        {"message": "Device transferred.    ", "delay": 1500}
+      ] }
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "step": 2},
+      "text": [" You transferred the top secret",
+               "device within two minutes and",
+               "returned safely. Good work!"],
+      "score": 105, "hate": 0 },
+    { "when": {"pilot_alive": true, "step": 1},
+      "text": [" You transferred the top secret",
+               "device. But not in two minutes!",
+               "The timing was critical, and",
+               "you messed up!"],
+      "score": 65, "hate": 1 },
+    { "when": {"step": 0, "pilot_alive": true},
+      "text": ["   The device wasn't transferred!",
+               "Next time do your mission before",
+               "returning home. I guess we'll have",
+               "to get a real pilot to do the job.",
+               "The General wants you in his",
+               "office, pronto!"],
+      "score": 0, "hate": 2 },
+    { "when": {"not": {"step": 0}, "pilot_alive": false},
+      "text": ["   The device was sent, but you",
+               "were tragically killed. You will",
+               "be remembered for your valor."],
+      "score": 55, "hate": -1 },
+    { "when": {"step": 0, "pilot_alive": false},
+      "text": [" You were killed before getting",
+               "a chance to transfer the secret",
+               "device. You will be remembered."],
+      "score": 2, "hate": -1 }
+  ]
+}

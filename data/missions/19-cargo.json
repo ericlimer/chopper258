@@ -1,0 +1,52 @@
+{
+  "id": 19,
+  "name": "MISSION  4B",
+  "verb": "intercept",
+  "advisory_difficulty": 4,
+  "offer_slot": 3,
+  "briefing": {
+    "text": "We've spotted an enemy transport plane on our radar. It's headed for Ocale base. It's located 9 miles east of Ocale Base. It seems that it is carrying some large object. We believe that this \"object\" is a bomb. It might not be. The plane and object must be destroyed. Return home after mission complete."
+  },
+  "setup": [
+    {"spawn": "plane", "x": 2800},
+    {"set_step": 4}
+  ],
+  "outcomes": [
+    { "when": {"building_dead": 1},
+      "text": ["  Ocale Base was destroyed.",
+               "  You have failed."],
+      "score": 2, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_dead": "plane"},
+      "text": [" You destroyed the enemy plane,"],
+      "score": 135, "hate": 0 },
+    { "when": {"building_alive": 1, "entity_dead": "plane", "pilot_alive": true},
+      "text": [" and returned home safely."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_dead": ["plane", "tank"], "pilot_alive": true},
+      "text": [" The 'object' turned out to be",
+               " a tank. It was also destroyed.",
+               " Great Job!"],
+      "line": 2, "add_score": 15 },
+    { "when": {"building_alive": 1, "entity_dead": "plane", "pilot_alive": true, "not": {"entity_dead": "tank"}},
+      "text": [" The 'object' turned out to be",
+               " a tank. It wasn't destroyed."],
+      "line": 2 },
+    { "when": {"building_alive": 1, "entity_dead": "plane", "pilot_alive": false},
+      "text": [" but were killed in action."],
+      "line": 1, "score": 40, "hate": -1 },
+    { "when": {"building_alive": 1, "entity_alive": "plane", "pilot_alive": true},
+      "text": [" You didn't finish your mission!!",
+               " You were supposed to destroy the",
+               " plane! Maybe we can find someone",
+               " more qualified."],
+      "score": 1, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_alive": "plane", "pilot_alive": false},
+      "text": [" You didn't destroy the plane",
+               " and were killed. You might be",
+               " remembered."],
+      "score": 2, "hate": -1 }
+  ],
+  "office": {
+    "base_lost": [" They believe the enemy plane", " bombed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

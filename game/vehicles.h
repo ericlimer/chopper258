@@ -1,130 +1,20 @@
 
+// ( Phase 5: the per-mission setup is data now -- each mission's "setup"
+//   effects in data/missions/. What every mission shares stays here, in the
+//   original order: the d10 is drawn for every mission (and practice), used or
+//   not, because it is the run's second rng_world draw. )
 void MissionSet()
 {
-    int16_t rand2;
-
     step = 0;
-    rand2 = world_random (10);
+    mission_roll = world_random (10);
     cruise->alive = false;
     cruise->xv = 0;
 
-    if (mis == 3) {
-        eheli[1] = true;
-        eheli[2] = true;
-        enemyheli->alive = true;
-        enemyheli->x = 1500;
-        enemyheli->y = 50;
-        enemyheli->xv = 0;
-        enemyheli->yv = 0;
-        curreheli = 1;
-        enemyheli->tag = 1;
+    if (cur_mission)
+    {
+        MissionCtx cx = { 0 };
+        effects_run(&cur_mission->setup, &cx);
     }
-
-  if (mis == 9 || mis == 10 || mis == 12 || mis == 13)
-      step = 5;
-
-  if (mis == 7)
-  {
-     eheli[1] = true;
-     eheli[3] = true;
-  }
-  if (mis == 1)
-    eheli[2] = true;
-  if (mis == 4)
-      if (rand2 < 5) scene = "night";
-  if (mis == 2)
-  {
-      if (rand2 < 4) scene = "night";
-      cruise->alive = true;
-      cruise->x = 3200;
-      cruise->y = 50;
-      cruise->xv = -4;
-      cruise->yv = -1;
-  }
-
-  if (mis == 6 || mis == 8)
-    if (rand2 < 6) scene = "night";
-
-  if ((mis == 11) && (rand2 < 4)) step = 5;
-
-  if (mis == 14)
-  {
-      if (rand2 == 4) scene = "night";
-      pl->alive = true;
-      pl->x = 3000;
-  }
-
-  if (mis == 15)
-  {
-      step = 5;
-      if (rand2 < 4) scene = "night";
-      pl->alive = true;
-  }
-
-  if (mis == 16)
-  {
-      eheli[1] = true;
-      eheli[2] = true;
-      enemyheli->alive = true;
-      enemyheli->x = -600;
-      enemyheli->y = 50;
-      enemyheli->xv = 0;
-      enemyheli->yv = 0;
-      curreheli = 1;
-      enemyheli->tag = 1;
-      pl->alive = true;
-      pl->x = 3000;
-      if (rand2 < 4) scene = "night";
-  }
-
-  if (mis == 17)
-  {
-      if (rand2 < 4) scene = "night";
-      cruise->alive = true;
-      cruise->x = -1700;
-      cruise->y = 50;
-      cruise->xv = -4;
-      cruise->yv = -1;
-      step = 5;
-  }
-
-  if (mis == 18)
-  {
-      cruise->alive = true;
-      cruise->x = 2000;
-      cruise->y = 50;
-      cruise->xv = -3;
-      cruise->yv = -1;
-  }
-
-  if (mis == 19)
-  {
-      pl->alive = true;
-      pl->x = 2800;
-      step = 4;
-  }
-
-  if (mis == 20)
-  {
-      eheli[1] = true;
-      enemyheli->alive = true;
-      enemyheli->x = 600;
-      enemyheli->y = 50;
-      enemyheli->xv = 0;
-      enemyheli->yv = 0;
-      cruise->alive = true;
-      cruise->x = 2000;
-      cruise->y = 50;
-      cruise->xv = -5;
-      cruise->yv = -1;
-      curreheli = 1;
-      enemyheli->tag = 1;
-      pl->alive = true;
-      pl->x = 5000;
-      if (rand2 < 4) scene = "night";
-  }
-
-
 }
 
 // ( Phase 1: the pause overlay. Freezes the sim -- the loop calls no delay()/
