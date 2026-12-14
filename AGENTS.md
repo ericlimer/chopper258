@@ -161,19 +161,24 @@ game/               the translated game (headers are #included into chopper2.c, 
   entity_def.c/.h   entity kinds loaded from data/entities/ (identity triple required)
   entity_game.h     AI registry, map placements, generic hooks for data kinds
   entity_selftest.h --entity-selftest: headless checks of the entity paths (tests/entities.sh)
-  missiona.h        20 mission briefings at literal pixel coords    → Phase 5
-  missions.h        MissionResults(), ExtraPoints(), ranks, stats   → Phase 5
-  vehicles.h        MissionSet(), Pause() stub, sprite construction → Phase 5
-  title.h           title screen, roster, pilots.txt load/save (6 fixed pilot slots)
+  mission.c/.h      mission loader: data/missions/*.json → Mission (strict; compiled separately)
+  mission_game.h    runs missions: conditions, effects, triggers, outcome rules, loadout
+  mission_selftest.h --mission-selftest: every mission vs the deleted C (tests/missions.sh)
+  missiona.h        MissionBriefing(): draws a mission's briefing (wrapped by the text engine)
+  missions.h        MissionResults(), the General, ExtraPoints(), ranks, stats
+  vehicles.h        MissionSet() (runs the mission's setup), Pause(), sprite construction
+  title.h           title screen, SELECT MISSION, roster, pilots.txt load/save (6 pilot slots)
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
 data/               JSON content (see data/README.md): maps/map1.json (terrain, links, placements),
-                    entities/*.json (one file per entity kind)
+                    entities/*.json (one file per entity kind), missions/*.json (one per mission)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
 tests/entities.*    entity selftest output + bad-content refusals
+tests/missions.*    mission selftest output + bad-content refusals
+tests/legacy/       the deleted mission code, verbatim: the oracle --mission-selftest checks against
 ```
 
 > Naming hazard: `base/regressor.h` is a linear regressor for audio-clock alignment (used only
@@ -206,19 +211,19 @@ as approximate and confirm before you cut.
 | 1 | **Collision is `getpixel(x,y) > 0` against the framebuffer.** Anything drawn is solid. The terrain model (`terrain_model.h`) knows ground height, landability, buildability and water for authored terrain only (no buildings, craters, HUD). | `chopper2.c` (~586, ~1682) |
 | 2 | **Arrays are 1-based** and sized `[1+N]`, a Pascal artifact. Index 0 is usually unused and often uninitialized. | throughout |
 | 3 | **`man` tracks the chopper when not ejected**, so screen transitions test `man.x`, not `x`. | `chopper2.c` (~2070, ~833) |
-| 4 | **A mission lives in four places**: briefing (`missiona.h`), spawn config (`MissionSet()`), per-screen hooks (`Doscreen()` switch), outcome (`MissionResults()`). Adding one today means editing four switches. | `vehicles.h`, `chopper2.c` (~1016), `missions.h` (~445) |
+| 4 | **A mission is one JSON file** (Phase 5): briefing, `setup` effects, `triggers` fired at four fixed points in the tick (`tick`, `screen_drawn`, `rearm`, `cruise_destroyed`), and `outcomes` rules. **Every** outcome rule that holds applies, in file order — not first-match — because the original if-chains weren't exclusive. Two things are still C checks on `step`: step 5 starts you at NorthCape, step 4 is mission 19's plane carrying the tank. | `game/mission_game.h`, `data/missions/` |
 | 5 | **Every enemy is an entity in one 32-slot pool** (`game/entity.h`). Any number of helicopters can fly at once; the tank, cruise missile, plane and the *legacy* heli are permanent slots because the game reads their fields after they die (`cruise.xv == -32` = base hit). Soldiers are walked by ordinal (`SOLD(n)`): delete one and the next slides into its index, which the translated loops rely on. Legacy kinds still run at their original place in the tick; only data kinds go through the generic loop. | `game/entity.h`, `game/entity_game.h` |
 | 6 | **Wall-clock time decides mission outcomes.** `CalcTime()` diffs real `gettimeofday`-class time; mission 1 gates on `timedif <= 60` (`missions.h` ~482), mission 6 on `CalcDif < 120` (`chopper2.c` ~1665, *not* missions.h). Phase 0 needs a virtual clock. | `chopper2.c` (~1605, ~1665), `missions.h` (~482) |
 | 7 | **`delay()` is a real `nanosleep`**, and `BlowUp()` calls `udelay()` *inside* the explosion loop. Sim and presentation are coupled. | `turbo.c` (~155), `explode.h` (~15) |
 | 8 | **Input is consumed at arbitrary points per tick** and how much arrives depends on real-time key repeat. Record/replay at the `keypressed()`/`readkey()` call ordinal, never at a timestamp. | `base/input.c`, `turbo.c` (~186) |
 | 9 | **Craters store captured pixels**, 200 slots, with a one-past-the-end read at saturation and a small leak per crater. Phase 0 fixes both; Phase 8 deletes the system. | `chopper2.c` (~1898, ~1905, ~340) |
-| 10 | **`level` is entangled in four ways**, not just scoring: score multiplier, eject penalty, **enemy fire cadence**, and ammo counts at four sites. | `missions.h` (~1395–1399), `chopper2.c` (~385, ~989, ~1625, ~2049, ~2075) |
+| 10 | **`level` is gone** (Phase 5). Its four jobs went to the mission: ammo at four sites is the mission's `loadout`, enemy fire cadence (was `lvl`) is `fire_cadence`; the score multiplier and eject penalty are retired. The sim digest still hashes a constant `'1'` where `level` was, so old trails compare. Practice flies cadence 0, as it always did. | `game/mission_game.h` (`ApplyLoadout`), `game/harness_state.h` |
 | 11 | **`p` is already bound** to `nextpalette()` and `c` to `nextbkcolor()`; `Esc` calls `Shutdown()` immediately. `Pause()` is only reachable after ejecting. | `chopper2.c` (~626, ~680), `vehicles.h` (~128) |
 | 12 | **Compile-time caps are baked into array sizes**, and they are two *different* limits: entity population (`Buildingtype[1+12]` = building count; `eheli[1+10]`/`deheli` are now only the legacy screen hooks' mission flags — helis themselves are pool entities since Phase 4) and screen count / map length (the hole screen index and per-screen tables). Don't conflate them — populations go dynamic with the entity system (Phase 4), screen counts with arbitrary map length (Phase 9). | `chopper2.c` (`Buildingtype` ~61, `eheli` ~137) |
 | 13 | **Screens 0, 16, 17 are secret/warp areas** already. Non-linear topology is not a new concept here. | `chopper2.c` (~1013, ~2121) |
 | 14 | **`getpic`/`putpic` are XOR-ish sprite blits** on packed 2bpp buffers sized by `imagesize()`. Sprite buffers are `int16_t` arrays sized by eyeball (`heli[40+1]`). | `turbo.c`, `chopper2.c` (~197–214) |
 | 15 | **One sound channel, refereed.** Per-tick noises ask `base/sound_arbiter.h` (player damage > player weapon > nearest enemy > release); the engine is the bed underneath and blocking explosion sweeps aren't arbitrated. New entity sounds go through `snd_request`, never `sound()`. | `base/sound_arbiter.h` |
-| 16 | **Mission text is at literal pixel coordinates.** Writing anything substantial needs the text layout engine first. | `missiona.h` |
+| 16 | **Briefings wrap themselves; debriefs don't.** A briefing is one paragraph the text engine wraps into its box (`tests/missions.expected` shows each one's fit). Outcome text is still lines at fixed rows (y 35 + 8 per line), as the original drew them. | `missiona.h`, `data/missions/` |
 | 17 | **The top-level loop is a clean seam**: `do { Start(); Main(); MissionResults(); Save(); } while(!mainquit)`. The campaign layer wraps it. Don't restructure it. | `chopper2.c` (~2278) |
 | 18 | **Mouse input is stubbed** — every button predicate returns `false`, `SetMousePos`/`HideMouse` are no-ops. All UI, including the future campaign hub, must be keyboard-navigated. | `game/mouse.h` |
 | 19 | **Only 6 pilots persist**, in a percent-encoded `pilots.txt`. This is the only existing serialization; the campaign save (Phase 6) folds it in. | `title.h` (~153–314) |
@@ -243,7 +248,7 @@ as approximate and confirm before you cut.
 New mission text preserves the original's **deadpan humor**. It is AI-drafted and
 human-approved. The register is the one in the default roster ("The Rookie", "Use arrow keys",
 "F1 = Make new") and the existing briefings — matter-of-fact about absurd stakes. Read
-`missiona.h` and `missions.h` before writing any; the register is specific and easy to miss.
+`data/missions/` and `missions.h` before writing any; the register is specific and easy to miss.
 See the implementation plan ([#1](https://github.com/ericlimer/chopper258/issues/1)) §5 for the AI-draft → validate → human-approve pipeline.
 
 ---
@@ -257,8 +262,9 @@ terrain op list and west/east links — see `data/README.md`. Zero C changes. Id
 positions, so new screens go at the ends of the strip (screen −1 was added this way). Building
 slots, landing pads and warps join the screen entry in Phases 3–5, when something reads them.
 
-**A mission** (Phase 5+): one JSON file — `verb`, `briefing`, `spawns`, `triggers`, `outcomes`,
-`advisory_difficulty`, `reward`. Zero C changes.
+**A mission** (*true now*): one JSON file in `data/missions/` — `verb`, `briefing`, `setup`,
+`triggers`, `outcomes`, `advisory_difficulty` and `offer_slot` (which SELECT MISSION choice offers
+it). Zero C changes; see `data/README.md`. (`reward` arrives with the campaign economy, Phase 7.)
 
 **A mission verb** (Phase 5+): this *is* a C change — a new template kind. Everything that
 parameterises over screens/targets/text stays data. Adding a predicate or effect to the trigger

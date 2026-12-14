@@ -60,8 +60,9 @@ clock (the record→replay determinism the plan asks Phase 0 to establish).
 
 ### Choosing which mission you get
 
-The game picks a mission by difficulty (you press 1–4) and then *randomly* from
-that bucket of five. That random pick is now driven by the seeded `rng_world`
+The game picks a mission by the SELECT MISSION choice (you press 1–4) and then
+*randomly* from the missions that choice offers (five each; `data/missions/`,
+`advisory_difficulty` / `offer_slot`). That random pick is now driven by the seeded `rng_world`
 stream, and it is the first draw of the run — so `SEED=n` makes it deterministic.
 Pass `SEED=n` to `make record`, press the listed difficulty key, and you get the
 mission you want every time (no gambling):
@@ -96,17 +97,38 @@ Tips:
 - If a replay ever fails right after you *meant* to change something visual,
   that's the frame channel doing its job: re-record (or re-baseline) with a note.
 
-## The golden set Phase 0 wants (checklist)
+## What the goldens cover
 
-One replay per original mission, plus practice, plus the secret/warp screens:
+- **Played by hand**: `practice`, `mission1`, `mission3`, `mission8`. Recorded
+  when there was still a second WIMP/AVERAGE/COMMANDO prompt; Phase 5 retired it
+  (the mission's `loadout` gives what WIMP gave), so those three `.rec` files
+  had that one `rk` line dropped and the later ordinals renumbered. Their
+  digests are untouched.
+- **Flown by a bot** (`bot-mNN-*`): at least one recording per mission, 1-20,
+  made by a closed-loop autopilot compiled into a throwaway build of the code
+  *before* missions became data, and replayed green on that unmodified build
+  before they were committed. `fly` heads east firing at whatever is ahead;
+  `hover` (missions with something inbound) sits over Ocale Base shooting.
+  `bot-m08-capsule` hovers over the capsule. They exercise every mission's
+  setup and the start of its flight, not its ending: the NorthCape starts
+  (9-13, 15, 17) die at take-off around tick 45, and the eastbound flights end
+  at screen 12 around tick 1124.
+- Mission endings, briefings and triggers for all twenty are proven by
+  `tests/missions.sh` instead (below), which runs each mission's data against
+  a verbatim copy of the code it replaced.
+- Still not covered by any golden: the secret/warp screens (0 / 16 / 17).
 
-- [ ] practice
-- [ ] mission 1   - [ ] mission 2   - [ ] mission 3   - [ ] mission 4
-- [ ] mission 5   - [ ] mission 6   - [ ] mission 7   - [ ] mission 8
-- [ ] mission 9   - [ ] mission 10  - [ ] mission 11  - [ ] mission 12
-- [ ] mission 13  - [ ] mission 14  - [ ] mission 15  - [ ] mission 16
-- [ ] mission 17  - [ ] mission 18  - [ ] mission 19  - [ ] mission 20
-- [ ] secret/warp screens (0 / 16 / 17)
+## The mission check
 
-They don't all have to arrive at once — `make test` verifies whatever goldens
-exist and is green (with a note) when there are none yet.
+`tests/missions.sh` (in `make test` and `make asan`) runs
+`--mission-selftest`: every mission's setup for every d10 roll, the SELECT
+MISSION pick table, 20,000 end-of-mission states per mission through the
+outcome rules, the General's office, mission 8's capsule, mission 6's
+device transfer around its 120 s limit and mission 18's fallout, each compared
+against `tests/legacy/missions_legacy.h` (the deleted code, pasted unchanged).
+Its output is diffed against `tests/missions.expected`. It also adds a
+twenty-first mission file to a copy of `data/` and checks SELECT MISSION
+offers it, and that ten kinds of broken mission content are refused.
+
+Recordings store a hash of `data/missions/`; replaying one against edited
+missions fails at once. (Older recordings carry no hash and are not checked.)
