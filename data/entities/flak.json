@@ -1,0 +1,27 @@
+{
+  "name": "flak",
+  "ai": "emplacement",
+  "identity": {
+    "silhouette": "A sandbag ring with two barrels splayed up into a V. Nothing else on the map has ears.",
+    "movement": "Never moves. Fires one shell at you every second and a half while you are within range and off to one side. Directly overhead, between its own barrels, it cannot shoot at all.",
+    "sound": "A high pop, then a lower one, on every shot."
+  },
+  "death_text": "Flak gun destroyed.",
+  "sprite": [
+    "3.......3",
+    ".3.....3.",
+    "..3...3..",
+    "...333...",
+    "..33333..",
+    ".2222222.",
+    "222222222"
+  ],
+  "tones": [1400, 900],
+  "params": {
+    "hp": 2,
+    "fire_every": 45,
+    "range": 130,
+    "dead_zone": 10,
+    "lead": 140
+  }
+}

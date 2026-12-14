@@ -38,35 +38,38 @@ void DeleteBomb()
 
 void PlCrash()
 {
-    pl.alive = false;
-    BlowUp (pl.x,pl.y,15);
-    BlowUp (pl.x+20,pl.y,10);
+    pl->alive = false;
+    BlowUp (pl->x,pl->y,15);
+    BlowUp (pl->x+20,pl->y,10);
     gotoxy (1,1);
     writeln_str("Plane Destroyed.         ");
 }
 
 void hurtpl()
 {
-    pl.status = pl.status - 1;
-    if (pl.status < 5) pl.engine = -2;
-    if (pl.status < 3) pl.engine = -1;
-    if (pl.status < 1) PlCrash();
-    pl.fall = pl.fall + 0.25;
+    pl->hp = pl->hp - 1;
+    if (pl->hp < 5) pl->engine = -2;
+    if (pl->hp < 3) pl->engine = -1;
+    if (pl->hp < 1) PlCrash();
+    pl->fall = pl->fall + 0.25;
 }
 
 void soldeject (double xx, double yy)
 {
     if (totalmen < MaxSoldiers) // ( enemyheli eject )
     {
-        inc(&totalmen);
-        sold[totalmen].x = xx + 7;
-        sold[totalmen].y = yy - 7;
-        sold[totalmen].time = 0;
-        sold[totalmen].yv = -1;
-        sold[totalmen].xv = 1;
-        sold[totalmen].cond = 3;
-        sold[totalmen].eject = 2;
-        sold[totalmen].screen = onscreen;
+        Entity *s = SoldierSpawn();
+        if (s)
+        {
+            s->x = xx + 7;
+            s->y = yy - 7;
+            s->time = 0;
+            s->yv = -1;
+            s->xv = 1;
+            s->hp = 3;
+            s->eject = 2;
+            s->screen = onscreen;
+        }
     }
 }
 
@@ -119,44 +122,45 @@ void BomCrash()
                 }
             }
     for (loop = 1; loop <= totalmen; loop++) 
-        if ((sold[loop].x>bomb[counter].x-8) && (sold[loop].x<bomb[counter].x+11) &&
-            (sold[loop].y<bomb[counter].y+8) && (sold[loop].y>bomb[counter].y-20)) 
+        if ((SOLD(loop).x>bomb[counter].x-8) && (SOLD(loop).x<bomb[counter].x+11) &&
+            (SOLD(loop).y<bomb[counter].y+8) && (SOLD(loop).y>bomb[counter].y-20)) 
             {
-                sold[loop].cond = sold[loop].cond -3;
-                if (sold[loop].time > 19) 
+                SOLD(loop).hp = SOLD(loop).hp -3;
+                if (SOLD(loop).time > 19) 
                 {
-                    sold[loop].cond = sold[loop].cond + 2;
-                    sold[loop].time = -120;
-                    sold[loop].eject = 1;
-                    putpic (blank,round_(sold[loop].x-1),round_(sold[loop].y-4));
+                    SOLD(loop).hp = SOLD(loop).hp + 2;
+                    SOLD(loop).time = -120;
+                    SOLD(loop).eject = 1;
+                    putpic (blank,round_(SOLD(loop).x-1),round_(SOLD(loop).y-4));
                     putpic (blank,round_(man.x),round_(man.y-4));
                 }
             }
-    if ((pl.alive)) 
-        if ((pl.x > bomb[counter].x - 21) && (pl.x < bomb[counter].x + 35) && (pl.y < bomb[counter].y + 4)
-            && (pl.y > bomb[counter].y -17)) hurtpl();
-    if ((enemyheli.alive) && (enemyheli.fall == false)) 
-        if ((enemyheli.x > bomb[counter].x - 10) && (enemyheli.x < bomb[counter].x + 20) && (enemyheli.y < bomb[counter].y + 20) && (enemyheli.y > bomb[counter].y -7)) 
+    if ((pl->alive)) 
+        if ((pl->x > bomb[counter].x - 21) && (pl->x < bomb[counter].x + 35) && (pl->y < bomb[counter].y + 4)
+            && (pl->y > bomb[counter].y -17)) hurtpl();
+    { Entity *eh; FOR_HELIS(eh)
+    if ((eh->alive) && (eh->fall == false)) 
+        if ((eh->x > bomb[counter].x - 10) && (eh->x < bomb[counter].x + 20) && (eh->y < bomb[counter].y + 20) && (eh->y > bomb[counter].y -7)) 
             {
-                enemyheli.fall = true;
-                deheli[curreheli] = true;
-                soldeject (enemyheli.x,enemyheli.y);
-            }
-    if ((tank.alive) && (onscreen == tank.screen)) 
-        if ((tank.x > bomb[counter].x - 3) && (tank.x < bomb[counter].x + 10) && (tank.y < bomb[counter].y + 10)
-            && (tank.y > bomb[counter].y - 10)) 
+                eh->fall = true;
+                deheli[eh->tag] = true;
+                soldeject (eh->x,eh->y);
+            } }
+    if ((tank->alive) && (onscreen == tank->screen)) 
+        if ((tank->x > bomb[counter].x - 3) && (tank->x < bomb[counter].x + 10) && (tank->y < bomb[counter].y + 10)
+            && (tank->y > bomb[counter].y - 10)) 
             {
-                tank.alive = false;
-                tank.screen = 16;
-                BlowUp (tank.x+5,tank.y-2,10);
+                tank->alive = false;
+                tank->screen = 16;
+                BlowUp (tank->x+5,tank->y-2,10);
                 if (totalmen < MaxSoldiers) // ( eject )
-                soldeject (tank.x+2,tank.y-8);
+                soldeject (tank->x+2,tank->y-8);
                 if (totalmen < MaxSoldiers) // ( eject )
-                soldeject (tank.x-1,tank.y-9);
+                soldeject (tank->x-1,tank->y-9);
             }
-    if ((cruise.alive)) 
-        if ((cruise.x-15 < bomb[counter].x) && (cruise.x+15 > bomb[counter].x)) 
-            if ((cruise.y-15 < bomb[counter].y) && (cruise.y+15 > bomb[counter].y)) 
+    if ((cruise->alive)) 
+        if ((cruise->x-15 < bomb[counter].x) && (cruise->x+15 > bomb[counter].x)) 
+            if ((cruise->y-15 < bomb[counter].y) && (cruise->y+15 > bomb[counter].y)) 
                 CruiseCrash();
     if ((onscreen == 3) && (building[1])) 
         if ((bomb[counter].x > 13) && (bomb[counter].x < 34) && (bomb[counter].y > 76) && (bomb[counter].y < 135)) 
@@ -245,6 +249,7 @@ void BomCrash()
             BlowUp (24,85,10);
             BlowUp (23,105,20);
         }
+    EntitiesBombHit (bomb[counter].x,bomb[counter].y); // ( Phase 4: data kinds )
     DeleteBomb();
 } // (of bombcrash)
 
@@ -264,7 +269,7 @@ void CheckBomb()
                 (getdotcolor(round_ (bomb[counter].x),round_ (bomb[counter].y-1)) > 0) ||
                     (getdotcolor(round_ (bomb[counter].x+1),round_ (bomb[counter].y)) > 0)) BomCrash();
 
-            if (cruise.alive) // ?
+            if (cruise->alive) // ?
             {
             }
         }
@@ -280,7 +285,7 @@ void CheckBomb()
                 (getdotcolor(round_ (bomb[counter].x+1),round_ (bomb[counter].y)) > 0) ||
                     (getdotcolor(round_ (bomb[counter].x-8),round_ (bomb[counter].y)) > 0)) BomCrash();
 
-            if (cruise.alive) // ?
+            if (cruise->alive) // ?
             {
             }
         }

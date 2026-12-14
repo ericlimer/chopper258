@@ -1,0 +1,33 @@
+ok   entering screen 12 spawns its flak placement
+ok   flak sits on the ground under its middle (y 151, terrain 151)
+ok   its sprite is drawn: both barrel tips in ink 3
+ok   hp comes from params
+ok   fires once per 45 ticks while you are in range (3 shots)
+ok   each shot asks the arbiter for its first tone
+ok   never fires straight up (the dead zone)
+ok   never fires out of range
+ok   a direct hit costs one hp
+ok   the last hp kills it
+ok   and erases it
+ok   a destroyed placement stays destroyed for the mission
+ok   a new mission respawns it
+ok   three helicopters alive at once
+ok   all three chase you for 300 ticks without flying into each other (300)
+ok   and they are in different places
+ok   killing one leaves the others flying
+ok   a placed heli doesn't mark the legacy heli dead
+ok   the legacy heli still reports to deheli[1]
+info three armed helis after 240 ticks: 0 up, 3 dead
+ok   the pool holds exactly 32 (32)
+ok   freeing the 5th slides the 6th into its place, like DeleteMan
+ok   a new spawn goes to the back of the order
+ok   placements stop at the screen budget of 12 (12)
+ok   and leave 8 slots for paratroopers (8 free)
+ok   the nearest enemy wins among enemies
+ok   a release doesn't cut an enemy off
+ok   your weapon beats any enemy
+ok   hitting the ground beats everything
+ok   a commit forgets every request
+ok   eight enemies: the nearest is heard
+digest 9612360e632b911e
+entity selftest: all passed

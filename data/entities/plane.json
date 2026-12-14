@@ -1,0 +1,9 @@
+{
+  "name": "plane",
+  "ai": "legacy",
+  "identity": {
+    "silhouette": "A big swept-wing bomber, the largest thing in the sky.",
+    "movement": "Flies west in a straight line, drops paratroopers four times a second when over the base, bounces off hills it should have cleared.",
+    "sound": "Silent. The paratroopers are the warning."
+  }
+}

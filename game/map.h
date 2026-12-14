@@ -37,6 +37,17 @@ typedef struct {
     bool    has_top, has_bottom;
 } MapPad;
 
+// An entity placement (Phase 4): put one `kind` (a data/entities/ name) on the
+// screen when the player first gets there in a mission. x is the left edge of
+// its sprite; y is the row its base sits on, or, without "y", the ground under
+// its middle (the terrain model). `index` is unique across the whole map.
+typedef struct {
+    char   *kind;
+    int16_t x, y;
+    bool    has_y;
+    int     index;
+} MapEntity;
+
 // Load and validate a map file. Returns NULL and fills `err` with a message that
 // names the file and the bad node.
 Map     *map_load(const char *path, char *err, size_t errlen);
@@ -61,3 +72,6 @@ int      map_screen_id(const Map *m, int i);
 // Water polygons / landing pads of screen `id` (NULL with *n = 0 when none).
 const MapPolygon *map_water(const Map *m, int id, int *n);
 const MapPad     *map_pads(const Map *m, int id, int *n);
+// Entity placements of screen `id`, and how many the whole map has.
+const MapEntity  *map_entities(const Map *m, int id, int *n);
+int               map_entity_total(const Map *m);

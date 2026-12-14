@@ -5,18 +5,19 @@ void MissionSet()
 
     step = 0;
     rand2 = world_random (10);
-    cruise.alive = false;
-    cruise.xv = 0;
+    cruise->alive = false;
+    cruise->xv = 0;
 
     if (mis == 3) {
         eheli[1] = true;
         eheli[2] = true;
-        enemyheli.alive = true;
-        enemyheli.x = 1500;
-        enemyheli.y = 50;
-        enemyheli.xv = 0;
-        enemyheli.yv = 0;
+        enemyheli->alive = true;
+        enemyheli->x = 1500;
+        enemyheli->y = 50;
+        enemyheli->xv = 0;
+        enemyheli->yv = 0;
         curreheli = 1;
+        enemyheli->tag = 1;
     }
 
   if (mis == 9 || mis == 10 || mis == 12 || mis == 13)
@@ -34,11 +35,11 @@ void MissionSet()
   if (mis == 2)
   {
       if (rand2 < 4) scene = "night";
-      cruise.alive = true;
-      cruise.x = 3200;
-      cruise.y = 50;
-      cruise.xv = -4;
-      cruise.yv = -1;
+      cruise->alive = true;
+      cruise->x = 3200;
+      cruise->y = 50;
+      cruise->xv = -4;
+      cruise->yv = -1;
   }
 
   if (mis == 6 || mis == 8)
@@ -49,75 +50,77 @@ void MissionSet()
   if (mis == 14)
   {
       if (rand2 == 4) scene = "night";
-      pl.alive = true;
-      pl.x = 3000;
+      pl->alive = true;
+      pl->x = 3000;
   }
 
   if (mis == 15)
   {
       step = 5;
       if (rand2 < 4) scene = "night";
-      pl.alive = true;
+      pl->alive = true;
   }
 
   if (mis == 16)
   {
       eheli[1] = true;
       eheli[2] = true;
-      enemyheli.alive = true;
-      enemyheli.x = -600;
-      enemyheli.y = 50;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
+      enemyheli->alive = true;
+      enemyheli->x = -600;
+      enemyheli->y = 50;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
       curreheli = 1;
-      pl.alive = true;
-      pl.x = 3000;
+      enemyheli->tag = 1;
+      pl->alive = true;
+      pl->x = 3000;
       if (rand2 < 4) scene = "night";
   }
 
   if (mis == 17)
   {
       if (rand2 < 4) scene = "night";
-      cruise.alive = true;
-      cruise.x = -1700;
-      cruise.y = 50;
-      cruise.xv = -4;
-      cruise.yv = -1;
+      cruise->alive = true;
+      cruise->x = -1700;
+      cruise->y = 50;
+      cruise->xv = -4;
+      cruise->yv = -1;
       step = 5;
   }
 
   if (mis == 18)
   {
-      cruise.alive = true;
-      cruise.x = 2000;
-      cruise.y = 50;
-      cruise.xv = -3;
-      cruise.yv = -1;
+      cruise->alive = true;
+      cruise->x = 2000;
+      cruise->y = 50;
+      cruise->xv = -3;
+      cruise->yv = -1;
   }
 
   if (mis == 19)
   {
-      pl.alive = true;
-      pl.x = 2800;
+      pl->alive = true;
+      pl->x = 2800;
       step = 4;
   }
 
   if (mis == 20)
   {
       eheli[1] = true;
-      enemyheli.alive = true;
-      enemyheli.x = 600;
-      enemyheli.y = 50;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
-      cruise.alive = true;
-      cruise.x = 2000;
-      cruise.y = 50;
-      cruise.xv = -5;
-      cruise.yv = -1;
+      enemyheli->alive = true;
+      enemyheli->x = 600;
+      enemyheli->y = 50;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
+      cruise->alive = true;
+      cruise->x = 2000;
+      cruise->y = 50;
+      cruise->xv = -5;
+      cruise->yv = -1;
       curreheli = 1;
-      pl.alive = true;
-      pl.x = 5000;
+      enemyheli->tag = 1;
+      pl->alive = true;
+      pl->x = 5000;
       if (rand2 < 4) scene = "night";
   }
 
@@ -206,14 +209,14 @@ void DrawEnemy()
     plot (55,55,3);
     plot (57,55,3);
     plot (59,55,3);
-    getpic (tank.pic1,51,51,60,56);
+    getpic (tankpic1,51,51,60,56);
     draw (53,55,59,55,0);
     plot (52,55,3);
     plot (54,55,3);
     plot (56,55,3);
     plot (58,55,3);
-    getpic (tank.pic2,51,51,60,56);
-    getpic (tank.blank,151,51,160,56);
+    getpic (tankpic2,51,51,60,56);
+    getpic (tankblank,151,51,160,56);
 } 
 
 void DrawHeli()
@@ -241,12 +244,12 @@ void DrawHeli()
     draw (100,102,108,102,3);
     draw (102,103,108,103,3);
     plot (109,102,2);
-    getpic (cruise.pic1,100,100,109,103);
+    getpic (cruisepic1,100,100,109,103);
     draw (109,101,109,103,2);
     plot (110,102,2);
     plot (111,102,2);
-    getpic (cruise.pic2,100,100,111,103);
-    getpic (cruise.blank,150,150,161,153);
+    getpic (cruisepic2,100,100,111,103);
+    getpic (cruiseblank,150,150,161,153);
 }
 
 void DrawHeli2()

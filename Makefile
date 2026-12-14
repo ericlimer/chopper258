@@ -31,11 +31,16 @@ bin/base/json.c.o: base/json.c base/json.h base/jsmn.h
 bin/game/map.c.o: game/map.c game/map.h base/json.h base/turbo.h base/font.h base/harness.h
 bin/game/terrain_model.c.o: game/terrain_model.c game/terrain_model.h game/map.h base/turbo.h base/shared.h
 bin/game/terrain_model_dump.c.o: game/terrain_model_dump.c game/terrain_model.h game/map.h
+bin/game/entity.c.o: game/entity.c game/entity.h
+bin/game/entity_def.c.o: game/entity_def.c game/entity_def.h base/json.h base/harness.h
+bin/base/sound_arbiter.c.o: base/sound_arbiter.c base/sound_arbiter.h base/turbo.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
-	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h
+	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h \
+	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
+	game/entity.h game/entity_def.h \
 	base/input.h base/sound.h base/render.h
 
 bin/chopper258: bin/exe/chopper258.c.o \
@@ -50,6 +55,9 @@ bin/chopper258: bin/exe/chopper258.c.o \
 			    bin/game/map.c.o \
 			    bin/game/terrain_model.c.o \
 			    bin/game/terrain_model_dump.c.o \
+			    bin/game/entity.c.o \
+			    bin/game/entity_def.c.o \
+			    bin/base/sound_arbiter.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
 
@@ -65,7 +73,8 @@ bin/chopper258: bin/exe/chopper258.c.o \
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
-        base/json.c game/map.c game/terrain_model.c game/terrain_model_dump.c
+        base/json.c game/map.c game/terrain_model.c game/terrain_model_dump.c \
+        game/entity.c game/entity_def.c base/sound_arbiter.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
@@ -76,6 +85,7 @@ test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
 	@BIN=./bin/chopper258 bash tests/selfcheck.sh
 	@BIN=./bin/chopper258 bash tests/terrain.sh
+	@BIN=./bin/chopper258 bash tests/entities.sh
 
 # Most of the game is headers #included into chopper2.c, so the one-shot ASan
 # build must depend on them too or header edits replay a stale binary (#17).
@@ -87,6 +97,7 @@ $(ASAN_BIN): $(SRCS) $(ASAN_HDRS) Makefile
 asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/run.sh
 	@BIN=$(ASAN_BIN) bash tests/terrain.sh
+	@BIN=$(ASAN_BIN) bash tests/entities.sh
 
 # Record a golden by playing the game. Usage:
 #   make record REC=tests/golden/mission1.rec

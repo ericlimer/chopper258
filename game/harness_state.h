@@ -28,6 +28,7 @@ static uint64_t harness_sim_hash(void)
 {
     uint64_t h = harness_fnv_init();
     #define H(v) h = harness_fnv(h, &(v), sizeof (v))
+    #define H16(v) do { int16_t t16 = (int16_t) (v); H(t16); } while (0)
 
     // chopper
     H(x); H(y); H(xv); H(yv); H(mfall); H(fall); H(status); H(damage);
@@ -41,20 +42,32 @@ static uint64_t harness_sim_hash(void)
     H(man.cond); H(man.time); H(man.eject); H(man.screen);
 
     // enemy helicopter
-    H(enemyheli.x); H(enemyheli.y); H(enemyheli.xv); H(enemyheli.yv);
-    H(enemyheli.alive); H(enemyheli.fall); H(curreheli); H(deadheli);
+    H(enemyheli->x); H(enemyheli->y); H(enemyheli->xv); H(enemyheli->yv);
+    { bool fall_ = enemyheli->fall != 0; // (helitype.fall was a bool)
+      H(enemyheli->alive); H(fall_); H(curreheli); H(deadheli); }
 
     // cruise missile (state fields only -- the struct also carries sprite art)
-    H(cruise.x); H(cruise.y); H(cruise.xv); H(cruise.yv);
-    H(cruise.alive); H(cruise.screen);
+    // (cruisetype kept these as int16_t; the entity stores whole-number doubles)
+    H16(cruise->x); H16(cruise->y); H16(cruise->xv); H16(cruise->yv);
+    H(cruise->alive); H16(cruise->screen);
 
     // tank (same cruisetype)
-    H(tank.x); H(tank.y); H(tank.xv); H(tank.yv);
-    H(tank.alive); H(tank.screen);
+    H16(tank->x); H16(tank->y); H16(tank->xv); H16(tank->yv);
+    H(tank->alive); H16(tank->screen);
 
     // plane
-    H(pl.x); H(pl.y); H(pl.xv); H(pl.yv);
-    H(pl.alive); H(pl.status); H(pl.engine); H(pl.fall);
+    H(pl->x); H(pl->y); H(pl->xv); H(pl->yv);
+    H(pl->alive); H(pl->hp); H(pl->engine); H(pl->fall);
+
+    // Phase 4: entities the translated code doesn't know about (data kinds,
+    // extra helicopters from map placements), in spawn order. None exist until
+    // a placement spawns, so recordings that never meet one hash nothing here.
+    for (int i = 0; i < ent_used(&ents); i++) {
+        Entity *e = ent_at(&ents, i);
+        if (e->kind == K_SOLDIER || (e->flags & EF_LEGACY)) continue;
+        H(e->kind); H(e->alive); H(e->x); H(e->y); H(e->xv); H(e->yv);
+        H(e->hp); H(e->time); H(e->screen); H(e->fall);
+    }
 
     // world / mission state
     H(onscreen); H(step); H(side); H(time_); H(time2);
@@ -74,8 +87,9 @@ static uint64_t harness_sim_hash(void)
 
     // active soldiers
     for (int i = 1; i <= totalmen && i <= MaxSoldiers; i++) {
-        H(sold[i].x); H(sold[i].y); H(sold[i].xv); H(sold[i].yv);
-        H(sold[i].cond); H(sold[i].screen);
+        Entity *s = sold_at(i);
+        H(s->x); H(s->y); H(s->xv); H(s->yv);
+        H(s->hp); H(s->screen);   // ( hp was persontype.cond: same int16 )
     }
 
     // active bombs / missiles
@@ -90,6 +104,7 @@ static uint64_t harness_sim_hash(void)
         H(hole.hx[i]); H(hole.hy[i]); H(hole.screen[i]); H(hole.size[i]);
     }
 
+    #undef H16
     #undef H
     return h;
 }

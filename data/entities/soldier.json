@@ -1,0 +1,9 @@
+{
+  "name": "soldier",
+  "ai": "legacy",
+  "identity": {
+    "silhouette": "A four-pixel stick man. Under canopy he grows a small parachute above his head.",
+    "movement": "Walks at you from forty pixels out, stops to shoot, climbs one-pixel steps, drifts down under a chute after bailing out of anything.",
+    "sound": "Silent. You hear him when he is under something that explodes."
+  }
+}

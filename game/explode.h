@@ -3,8 +3,11 @@ void dostatus();
 void dostatus2();
 void CheckBuildings();
 
+void HeliDestroyed(Entity *eh);
+
 void BlowUp(double xx, double yy, int16_t ssize)
 {
+    Entity *eh;
     for (looop = 1; looop <= ssize; ++looop)
     {
         if (sounds > 0) sound (60-looop);
@@ -33,26 +36,20 @@ void BlowUp(double xx, double yy, int16_t ssize)
         fall = fall + 0.15;
         dostatus();
     }
-    if ((cruise.x-15 < xx+ssize) && (cruise.x+30 > xx-ssize) && (cruise.y-15<yy+ssize)&&(cruise.y+30>yy-ssize) &&
-            (cruise.alive)) CruiseCrash();
-    if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
-            (pl.alive)) 
+    if ((cruise->x-15 < xx+ssize) && (cruise->x+30 > xx-ssize) && (cruise->y-15<yy+ssize)&&(cruise->y+30>yy-ssize) &&
+            (cruise->alive)) CruiseCrash();
+    if ((pl->x-15 < xx+ssize) && (pl->x+30 > xx-ssize) && (pl->y-15<yy+ssize)&&(pl->y+30>yy-ssize) &&
+            (pl->alive)) 
     {
-        pl.status = pl.status - 2;
-        pl.fall = pl.fall + 0.75;
-        pl.engine = pl.engine / 3.0;
-        if ((pl.status < 1)) PlCrash();
+        pl->hp = pl->hp - 2;
+        pl->fall = pl->fall + 0.75;
+        pl->engine = pl->engine / 3.0;
+        if ((pl->hp < 1)) PlCrash();
     }
-    if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) &&
-            (enemyheli.alive)) 
-    {
-        enemyheli.alive=false;
-        inc(&deadheli);
-        deheli[curreheli]= true;
-        curreheli = 0;
-        gotoxy (1,1); writeln_str("Helicopter destroyed.    ");
-        BlowUp(enemyheli.x,enemyheli.y,round_(10+(enemyheli.xv*2)+enemyheli.yv));
-    }
+    FOR_HELIS(eh)
+    if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) &&
+            (eh->alive)) 
+        HeliDestroyed(eh);
     if ((man.x-5 < xx+ssize) && (man.x+15 > xx-ssize) && (man.y-5 < yy+ssize) && (man.y+10 > yy-ssize)) man.cond = 0;
     if ((man.x-15 < xx+ssize) && (man.x+30 > xx-ssize) && (man.y-15<yy+ssize) && (man.y+30>yy-ssize)) 
         man.cond=man.cond-1;
@@ -63,16 +60,17 @@ void BlowUp(double xx, double yy, int16_t ssize)
         dostatus2();
     }
     for (loop = 1; loop <= totalmen; loop++)
-        if ((sold[loop].x-10 < xx+ssize) && (sold[loop].x+20 > xx-ssize) && (sold[loop].y-10 < yy+ssize)
-                && (sold[loop].y+15>yy-ssize)) 
-            if ((sold[loop].screen == onscreen) && (sold[loop].cond > 0)) 
+        if ((SOLD(loop).x-10 < xx+ssize) && (SOLD(loop).x+20 > xx-ssize) && (SOLD(loop).y-10 < yy+ssize)
+                && (SOLD(loop).y+15>yy-ssize)) 
+            if ((SOLD(loop).screen == onscreen) && (SOLD(loop).hp > 0)) 
             {
-                sold[loop].cond = 0;
+                SOLD(loop).hp = 0;
                 setfillstyle (1,0);
-                bar (round_(sold[loop].x-5),round_(sold[loop].y-10),round_(sold[loop].x+5),round_(sold[loop].y+1));
+                bar (round_(SOLD(loop).x-5),round_(SOLD(loop).y-10),round_(SOLD(loop).x+5),round_(SOLD(loop).y+1));
                 setfillstyle (1,1);
                 DeleteMan (loop);
             }
+    EntitiesBlast (xx,yy,ssize); // ( Phase 4: data kinds in the blast )
     CheckBuildings();
 }
 

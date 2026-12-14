@@ -54,11 +54,14 @@ typedef struct {
     int         nwater;
     MapPad     *pads;        // landing pads / rearm zones (Phase 3)
     int         npads;
+    MapEntity  *ents;        // entity placements (Phase 4)
+    int         nents;
 } MapScreen;
 
 struct Map {
     MapScreen *screens;
     int        nscreens;
+    int        nents;        // placements across every screen
     uint64_t   file_hash;
 };
 
@@ -213,7 +216,38 @@ static bool load_pads(Err *e, const Json *j, int node, int sid, MapScreen *s)
     return true;
 }
 
-static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s)
+// "entities": [ {"kind": "flak", "x": 205, "y": 151}, ... ] -- "y" optional.
+// Kind names are checked against data/entities/ by the game at startup.
+static bool load_entities(Err *e, const Json *j, int node, int sid, MapScreen *s, int *next)
+{
+    if (node < 0) return true;                    // optional
+    if (json_kind(j, node) != JSON_ARRAY)
+        return fail(e, "screen %d: \"entities\" must be an array", sid);
+    s->nents = json_len(j, node);
+    s->ents = calloc((size_t) (s->nents ? s->nents : 1), sizeof *s->ents);
+    if (!s->ents) return fail(e, "out of memory");
+    for (int k = 0; k < s->nents; k++) {
+        int ent = json_at(j, node, k);
+        MapEntity *p = &s->ents[k];
+        if (json_kind(j, ent) != JSON_OBJECT || !(p->kind = json_strdup(j, json_get(j, ent, "kind"))))
+            return fail(e, "screen %d entity %d: expected {\"kind\": \"name\", \"x\": x}", sid, k);
+        long v;
+        if (!json_long(j, json_get(j, ent, "x"), &v) || !in_range(v, 0, 319))
+            return fail(e, "screen %d entity %d: \"x\" must be 0-319", sid, k);
+        p->x = (int16_t) v;
+        int y = json_get(j, ent, "y");
+        if (y >= 0) {
+            if (!json_long(j, y, &v) || !in_range(v, 16, 199))
+                return fail(e, "screen %d entity %d: \"y\" must be 16-199 (below the flight ceiling)", sid, k);
+            p->y = (int16_t) v;
+            p->has_y = true;
+        }
+        p->index = (*next)++;
+    }
+    return true;
+}
+
+static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s, int *nents)
 {
     if (json_kind(j, node) != JSON_OBJECT)
         return fail(e, "screen #%d: expected an object", where);
@@ -240,7 +274,8 @@ static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s
     for (int k = 0; k < s->nops; k++)
         if (!load_op(e, j, json_at(j, ops, k), s->id, k, &s->ops[k])) return false;
     return load_water(e, j, json_get(j, node, "water"), s->id, s) &&
-           load_pads(e, j, json_get(j, node, "pads"), s->id, s);
+           load_pads(e, j, json_get(j, node, "pads"), s->id, s) &&
+           load_entities(e, j, json_get(j, node, "entities"), s->id, s, nents);
 }
 
 static char *read_file(const char *path, size_t *len)
@@ -292,7 +327,7 @@ Map *map_load(const char *path, char *errbuf, size_t errlen)
         if (!m->screens) ok = fail(&e, "out of memory");
     }
     for (int i = 0; ok && i < m->nscreens; i++) {
-        ok = load_screen(&e, j, json_at(j, screens, i), i, &m->screens[i]);
+        ok = load_screen(&e, j, json_at(j, screens, i), i, &m->screens[i], &m->nents);
         for (int k = 0; ok && k < i; k++)
             if (m->screens[k].id == m->screens[i].id)
                 ok = fail(&e, "screen id %d appears twice", m->screens[i].id);
@@ -314,6 +349,8 @@ void map_free(Map *m)
         for (int w = 0; w < m->screens[i].nwater; w++) free(m->screens[i].water[w].pts);
         free(m->screens[i].water);
         free(m->screens[i].pads);
+        for (int k = 0; k < m->screens[i].nents; k++) free(m->screens[i].ents[k].kind);
+        free(m->screens[i].ents);
     }
     free(m->screens);
     free(m);
@@ -349,6 +386,15 @@ const MapPad *map_pads(const Map *m, int id, int *n)
     *n = s ? s->npads : 0;
     return s ? s->pads : NULL;
 }
+
+const MapEntity *map_entities(const Map *m, int id, int *n)
+{
+    const MapScreen *s = find(m, id);
+    *n = s ? s->nents : 0;
+    return s ? s->ents : NULL;
+}
+
+int map_entity_total(const Map *m) { return m ? m->nents : 0; }
 
 // -------------------------------------------------------- interpreter ----
 void map_draw_terrain(const Map *m, int id)

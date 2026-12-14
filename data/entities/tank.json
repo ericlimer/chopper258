@@ -1,0 +1,9 @@
+{
+  "name": "tank",
+  "ai": "legacy",
+  "identity": {
+    "silhouette": "A box on treads with a short gun; the tread pattern alternates as it rolls.",
+    "movement": "Crawls along the ground toward you one pixel a tick and stops at cliffs and walls.",
+    "sound": "Silent. Its shells do the talking."
+  }
+}

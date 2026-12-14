@@ -44,6 +44,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --dump-terrain        draw every screen's terrain headless, print a hash
 //                         per screen + start state, and exit (tests/terrain.sh)
 //   --dump-terrain-model  print the derived terrain model of every screen
+//   --entity-selftest     run the entity system's headless checks (tests/entities.sh)
 //                         (heights, landing sites, slots, pads, water) and run
 //                         its self-checks, then exit (tests/terrain.sh)
 //   --fog                 turn on the fog layer (presentation only, Phase 3)
@@ -56,6 +57,7 @@ bool         harness_is_headless(void);
 bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
 bool         harness_dump_terrain_model(void); // --dump-terrain-model
+bool         harness_entity_selftest(void);    // --entity-selftest
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);
@@ -97,11 +99,12 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash);
 void harness_finish(int status);
 
 // --- content files -------------------------------------------------------
-// The map file is external state the sim reads (CLAUDE.md learning 10), and a
-// .rec doesn't contain it. RECORD writes its hash into the .rec; REPLAY compares
-// and, on a mismatch, fails up front naming the map instead of diverging at
-// some confusing tick. Recordings made before maps were data have no hash and
-// are not checked.
+// Content files are external state the sim reads (CLAUDE.md learning 10), and a
+// .rec doesn't contain them. The hash covers the map file and, since Phase 4,
+// every data/entities/*.json (map_file_hash folded with EntityDefs.hash).
+// RECORD writes it into the .rec; REPLAY compares and, on a mismatch, fails up
+// front instead of diverging at some confusing tick. Recordings made before
+// maps were data have no hash and are not checked.
 void harness_set_map_hash(uint64_t hash);
 
 // --- external file isolation ---------------------------------------------

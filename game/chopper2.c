@@ -22,6 +22,9 @@
 #include "base/font.h"
 #include "game/map.h"
 #include "game/terrain_model.h"
+#include "game/entity.h"
+#include "game/entity_def.h"
+#include "base/sound_arbiter.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -61,19 +64,8 @@ struct bombtype {
     double dir; //   dir  : real; { - left  + right  ( only for kind 1 ) }
 };
 
-struct planetype
-{
-   double x;
-   double y;
-   double xv;
-   double yv;
-   double fall;
-   bool alive;
-   int16_t status;
-   int16_t engine;
-};
-
-typedef struct planetype planetype;
+// ( planetype and cruisetype are gone: the plane, tank and cruise missile are
+//   entities now (game/entity.h). )
 
 typedef bool Deadhelitype[1+10]; // fine
 typedef bool Buildingtype[1+NumofBuildings];
@@ -111,20 +103,6 @@ struct holetype {
 
 typedef struct holetype holetype;
 
-struct cruisetype {
-    int16_t x;
-    int16_t y;
-    int16_t xv;
-    int16_t yv;
-    bool alive;
-
-    int16_t pic1[60+1];
-    int16_t pic2[60+1];
-
-    int16_t blank[60+1];
-   // { for tank }
-    int16_t screen;
-};
 
 typedef char stattype[1+10+1];
 
@@ -165,7 +143,7 @@ int32_t dy;
 uint16_t dx2;
 uint16_t dy2;
 
-planetype pl;
+Entity *pl; // ( a legacy slot in ents; status is hp now, the rest kept its name )
 int16_t area;
 
 bool free_; // was free free:boolean; { true means practice mission }
@@ -189,7 +167,8 @@ int16_t ammo;       // { bombs }
 int16_t ammo2;      // { missiles }
 int16_t ammo3;      // { big bombs }
 
-struct helitype enemyheli;
+Entity *enemyheli; // ( the legacy heli slot: the one the screen hooks and MissionSet fly.
+                   //   Any number of other helis can share the pool with it now. )
 int16_t bombtotal;
 int16_t totalmen; // { total of onscreen soldiers }
 
@@ -204,7 +183,55 @@ int16_t status; // dunno - was status
 struct persontype man;
 int16_t totalejects;
 
-struct persontype sold[1+MaxSoldiers];
+// ( Phase 4: every enemy lives in one entity pool now; see game/entity.h.
+//   Soldiers used to be sold[1..totalmen]. They are still walked by ordinal,
+//   SOLD(n) = the n-th soldier in spawn order, because the translated loops
+//   lean on "delete n, and n+1 slides into n". totalmen stays the count. )
+static EntityPool ents;
+static Entity sold_scratch; // ( what sold[n] past totalmen used to be: stale, harmless )
+static Entity *sold_at(int16_t n)
+{
+    Entity *e = (n <= totalmen) ? ent_nth(&ents, K_SOLDIER, n) : NULL;
+    if (!e) { memset(&sold_scratch, 0, sizeof sold_scratch); e = &sold_scratch; }
+    return e;
+}
+#define SOLD(n) (*sold_at(n))
+
+// ( Every enemy helicopter, legacy slot first, then any others in spawn order.
+//   The original had exactly one, `enemyheli`; each site that read it walks
+//   them all now. Dead helis keep their slot until the mission resets. )
+#define FOR_HELIS(eh) for (int hn_ = 1; ((eh) = ent_nth(&ents, K_HELI, hn_)) != NULL; hn_++)
+
+// ( The legacy slots. The original kept one record per vehicle for the whole
+//   run and kept reading it after the vehicle died, so these are spawned once,
+//   flagged EF_LEGACY, and never freed. ResetVars()/MissionSet() reset exactly
+//   the fields they always reset; the rest carry over, as they always did. )
+extern Entity *cruise, *tank, *pl, *enemyheli;
+static Entity *LegacySlot(int16_t kind)
+{
+    Entity *e = ent_spawn(&ents, kind);
+    e->flags = EF_LEGACY;
+    return e;
+}
+static void LegacyInit()
+{
+    ent_pool_init(&ents);
+    cruise = LegacySlot(K_CRUISE);
+    tank = LegacySlot(K_TANK);
+    pl = LegacySlot(K_PLANE);
+    enemyheli = LegacySlot(K_HELI);
+}
+// ( cruisetype's x/y/xv/yv were int16_t: keep their wrap-around when stored in
+//   the entity's doubles. Every value they ever hold is a whole number. )
+static double i16(double v) { return (int16_t) (int32_t) v; }
+static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
+{
+    Entity *e = ent_spawn(&ents, K_SOLDIER);
+    if (!e) return NULL;    // ( pool full: the soldier never existed )
+    e->alive = true;
+    inc(&totalmen);
+    return e;
+}
 bool auto_; // { auto pilot }
 
 char level;
@@ -213,14 +240,20 @@ int16_t pilnum; // { pilot number }
 struct pilottype pilot;
 
 int16_t enemy[40+1];
-struct cruisetype tank;
+Entity *tank; // ( a legacy slot in ents; was struct cruisetype, like cruise )
+int16_t tankpic1[60+1];
+int16_t tankpic2[60+1];
+int16_t tankblank[60+1];
 
 int16_t heli[40+1];
 int16_t tHeli[40+1];
 int16_t enemyhelipic[40+1];
 int16_t blank[40+1];
 
-struct cruisetype cruise;
+Entity *cruise; // ( a legacy slot in ents; was struct cruisetype with int16 x/y/xv/yv )
+int16_t cruisepic1[60+1]; // ( the sprites that used to ride inside cruisetype )
+int16_t cruisepic2[60+1];
+int16_t cruiseblank[60+1];
 int16_t heli2[40+1];
 
 int16_t tHeli2[40+1];
@@ -265,6 +298,8 @@ void BlowUp(double xx, double yy, int16_t ssize);
 bool under; // ( is the spot 5 pixels under heli land? (for autoeject) )
 
 void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+static void EntitiesBlast(double xx, double yy, int16_t ssize);   // ( game/entity_game.h )
+static void EntitiesBombHit(double bx, double by);
 void CruiseCrash();
 void DeleteMan (int16_t loop);
 void DoHoles();
@@ -291,6 +326,8 @@ void game_set_map(const Map *m) { world_map = m; }
 // by the entry point. Queries supplement getpixel() collision, never replace it.
 static const TerrainModel *world_terrain;
 void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
+// Entity kinds and their AI (Phase 4).
+#include "entity_game.h"
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -348,14 +385,14 @@ void ResetVars()
 
   // with pl do 
   {
-      pl.alive = false;
-      pl.status = 7;
-      pl.engine = -3;
-      pl.x = -900;
-      pl.y = 20;
-      pl.fall = 0;
-      pl.xv = 0;
-      pl.yv = 0;
+      pl->alive = false;
+      pl->hp = 7;
+      pl->engine = -3;
+      pl->x = -900;
+      pl->y = 20;
+      pl->fall = 0;
+      pl->xv = 0;
+      pl->yv = 0;
   }
 
   xv = 0;
@@ -384,9 +421,9 @@ void ResetVars()
   bpower = 5;
   ammo2 = 5;
   ammo3 = 5;
-  enemyheli.fall = false;
+  enemyheli->fall = false;
   bombtotal = 0;
-  enemyheli.alive = false;
+  enemyheli->alive = false;
   totalmen = 0;
   damage = 0;
   fall = 0;
@@ -396,15 +433,15 @@ void ResetVars()
   status = 4;
   man.cond = 3;
   totalejects = 0;
-  tank.alive = true;
-  tank.screen = 11;
-  tank.x = 150;
-  tank.y = 149;
-  tank.xv = 0;
-  tank.yv = 0;
+  tank->alive = true;
+  tank->screen = 11;
+  tank->x = 150;
+  tank->y = 149;
+  tank->xv = 0;
+  tank->yv = 0;
 
-  for (loop = 1; loop <= 10; loop++)
-      sold[loop].cond = 3;
+  ent_free_transient(&ents); // ( was sold[1..10].cond := 3 on dead slots; soldiers are freed now )
+  EntitiesReset();
 
   auto_ = false;
   totalmen = 0;
@@ -900,9 +937,10 @@ void MoveHeli()
     if ((xv < 0) && (side == 0)) putpic (tHeli2,round_(x),round_(y));
 }
 
-void MoveEnemyHeli()
+void HeliDestroyed(Entity *eh);
+
+void MoveEnemyHeli(Entity *eh)
 {
-    struct helitype *eh = &enemyheli;
 
     // with enemyheli (eh)
     {
@@ -913,6 +951,18 @@ void MoveEnemyHeli()
         if (eh->y > man.y-20) eh->yv = eh->yv - 0.5;
         if ((eh->y < man.y) && (eh->x > man.x)) eh->xv = eh->xv - 0.25;
         if ((eh->y < man.y) && (eh->x < man.x)) eh->xv = eh->xv + 0.25;
+        if (eh->fall == false) // ( Phase 4: keep clear of other helis, or they all
+        {                      //   converge on you and one blast takes the lot.
+            Entity *o;         //   Alone, this never fires: one heli flies as ever. )
+            FOR_HELIS(o)
+            if ((o != eh) && (o->alive) && (abs_f64(o->x - eh->x) < 16) && (abs_f64(o->y - eh->y) < 12))
+            {
+                if ((o->x < eh->x) || ((o->x == eh->x) && (o < eh))) eh->xv = eh->xv + 0.5;
+                else eh->xv = eh->xv - 0.5;
+                if ((o->y < eh->y) || ((o->y == eh->y) && (o < eh))) eh->yv = eh->yv + 0.5;
+                else eh->yv = eh->yv - 0.5;
+            }
+        }
         if (eh->fall == false) // ( max speed for enemyheli )
         {
             if ((eh->yv > 2)) eh->yv = 2;
@@ -925,26 +975,34 @@ void MoveEnemyHeli()
         putpic (blank,round_(eh->x),round_(eh->y));
         eh->x = eh->x + eh->xv;
         eh->y = eh->y + eh->yv;
-        if (eh->y < 15) enemyheli.y = 15;
+        if (eh->y < 15) eh->y = 15;
         if (eh->xv > 0) putpic (enemyhelipic,round_ (eh->x),round_ (eh->y));
         if (eh->xv <= 0) putpic (enemyheli2pic,round_ (eh->x),round_ (eh->y));
         if ((getdotcolor (round_ (eh->x + 4),round_ (eh->y +1)) > 0) ||
             (getdotcolor (round_ (eh->x + 4),round_ (eh->y -6)) > 0)) 
-            {
-                eh->alive = false;
-                inc(&deadheli);
-                deheli[curreheli]= true;
-                curreheli = 0;
-                gotoxy (1,1);
-                writeln_str("Helicopter destroyed.    ");
-                BlowUp(eh->x,eh->y,round_(10+(eh->xv*2)+eh->yv));
-            }
+                HeliDestroyed(eh);
     } // { with }
 } // ( of MoveEnemyHeli )
+
+// ( The kill sequence MoveEnemyHeli, Crash and BlowUp each spelled out. The
+//   heli marks its own deheli[] number (tag), which is what curreheli always
+//   held while it was the one alive; curreheli still clears for the legacy heli
+//   because the digest and the next screen hook read it. )
+void HeliDestroyed(Entity *eh)
+{
+    eh->alive = false;
+    inc(&deadheli);
+    deheli[eh->tag] = true;
+    if (eh == enemyheli) curreheli = 0;
+    gotoxy (1,1);
+    writeln_str("Helicopter destroyed.    ");
+    BlowUp(eh->x,eh->y,round_(10+(eh->xv*2)+eh->yv));
+}
 
 void Crash()
 {
     int16_t loop,ssize,xx,yy;
+    Entity *eh;
     ssize = 0;
     if (eject == 0) status = -7;
     xx = round_(x);
@@ -980,25 +1038,20 @@ void Crash()
         }
     }
     nosound();
-    if ((cruise.x-15 < xx+ssize) && (cruise.x+30 > xx-ssize) && (cruise.y-15<yy+ssize)&&(cruise.y+30>yy-ssize) &&
-            (cruise.alive)) CruiseCrash();
-    if ((pl.x-15 < xx+ssize) && (pl.x+30 > xx-ssize) && (pl.y-15<yy+ssize)&&(pl.y+30>yy-ssize) &&
-            (pl.alive)) PlCrash();
-    if ((tank.x-15 < xx+ssize) && (tank.x + 30 > xx-ssize) && (tank.y-15<yy+ssize)&&(tank.y+30>yy-ssize) &&
-            (tank.alive) && (tank.screen == onscreen)) 
+    if ((cruise->x-15 < xx+ssize) && (cruise->x+30 > xx-ssize) && (cruise->y-15<yy+ssize)&&(cruise->y+30>yy-ssize) &&
+            (cruise->alive)) CruiseCrash();
+    if ((pl->x-15 < xx+ssize) && (pl->x+30 > xx-ssize) && (pl->y-15<yy+ssize)&&(pl->y+30>yy-ssize) &&
+            (pl->alive)) PlCrash();
+    if ((tank->x-15 < xx+ssize) && (tank->x + 30 > xx-ssize) && (tank->y-15<yy+ssize)&&(tank->y+30>yy-ssize) &&
+            (tank->alive) && (tank->screen == onscreen)) 
     {
-        tank.alive = false;
-        BlowUp (tank.x,tank.y,15);
+        tank->alive = false;
+        BlowUp (tank->x,tank->y,15);
     }
-    if ((enemyheli.x-15 < xx+ssize) && (enemyheli.x+30 > xx-ssize) && (enemyheli.y-15<yy+ssize)&&(enemyheli.y+30>yy-ssize) && (enemyheli.alive)) 
-    {
-        enemyheli.alive=false;
-        inc(&deadheli);
-        deheli[curreheli] = true;
-        curreheli = 0;
-        gotoxy (1,1); writeln_str("Helicopter destroyed.    ");
-        BlowUp(enemyheli.x,enemyheli.y,round_(10+(enemyheli.xv*2)+enemyheli.yv));
-    }
+    EntitiesBlast (xx,yy,ssize); // ( data kinds caught in the crash )
+    FOR_HELIS(eh)
+    if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) && (eh->alive)) 
+        HeliDestroyed(eh);
     if ((x < 320) && (x > 0) && (eject > 0)) 
         RememberHole (round_ (x-ssize-10), round_ (y-ssize-10), round_ (x+10+ssize), round_(y+ssize+10));
     gotoxy (1,1);writeln_str("Crash!!               ");
@@ -1013,12 +1066,12 @@ void Crash()
     if ((man.x-10 < xx+ssize) && (man.x+20 > xx-ssize) && (man.y-10 < yy+ssize) && (man.y+15 > yy-ssize)) 
         man.cond = man.cond -1;
     for (loop = 1; loop <= totalmen; ++loop)
-        if ((sold[loop].x-10 < xx+ssize) && (sold[loop].x+20 > xx-ssize) && (sold[loop].y-10 < yy+ssize)
-                && (sold[loop].y+15 > yy-ssize) && (sold[loop].screen == onscreen)) 
+        if ((SOLD(loop).x-10 < xx+ssize) && (SOLD(loop).x+20 > xx-ssize) && (SOLD(loop).y-10 < yy+ssize)
+                && (SOLD(loop).y+15 > yy-ssize) && (SOLD(loop).screen == onscreen)) 
         {
-            sold[loop].cond = 0;
+            SOLD(loop).hp = 0;
             setfillstyle (1,0);
-            bar (round_(sold[loop].x-5),round_(sold[loop].y-10),round_(sold[loop].x+5),round_(sold[loop].y+1));
+            bar (round_(SOLD(loop).x-5),round_(SOLD(loop).y-10),round_(SOLD(loop).x+5),round_(SOLD(loop).y+1));
             counter = loop; // ( for delete men )
             setfillstyle (1,1);
             DeleteMan(loop);
@@ -1084,7 +1137,7 @@ void Doscreen()
      break;
    case 3 :
      setcolor (3);
-     if (cruise.xv == -32)
+     if (cruise->xv == -32)
      {
        setfillstyle (1,0);
        bar (0,75,80,150);
@@ -1097,12 +1150,13 @@ void Doscreen()
    case 5 :
      if (eheli[1] == false)
      {
-       enemyheli.alive = true;
-       enemyheli.xv = 0;
-       enemyheli.yv = 0;
-       enemyheli.y = 168;
-       enemyheli.x = 285;
-       enemyheli.fall = false;
+       enemyheli->alive = true;
+       enemyheli->xv = 0;
+       enemyheli->yv = 0;
+       enemyheli->y = 168;
+       enemyheli->x = 285;
+       enemyheli->fall = false;
+       enemyheli->tag = 1;
        eheli[1] = true;
        curreheli = 1;
      }
@@ -1111,12 +1165,13 @@ void Doscreen()
     if (building[2]) DrawTower(); // { enemy boundary marker }
     if (eheli[2] == false)
     {
-      enemyheli.alive = true;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
-      enemyheli.y = 149;
-      enemyheli.x = 270;
-      enemyheli.fall = false;
+      enemyheli->alive = true;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
+      enemyheli->y = 149;
+      enemyheli->x = 270;
+      enemyheli->fall = false;
+      enemyheli->tag = 2;
       eheli[2] = true;
       curreheli = 2;
     }
@@ -1138,25 +1193,27 @@ void Doscreen()
     if (building[7]) DrawBuilding (250,174);
     if (eheli[3] == false)
     {
-      enemyheli.alive = true;
-      enemyheli.xv = 0;
-      enemyheli.yv = 0;
-      enemyheli.y = 138;
-      enemyheli.x = 80;
-      enemyheli.fall = false;
+      enemyheli->alive = true;
+      enemyheli->xv = 0;
+      enemyheli->yv = 0;
+      enemyheli->y = 138;
+      enemyheli->x = 80;
+      enemyheli->fall = false;
+      enemyheli->tag = 2; // ( sic: heli 3 has always reported as heli 2 )
       eheli[3] = true;
       curreheli = 2;
-      inc(&totalmen);
+      Entity *s = SoldierSpawn();
 
       // with sold[totalmen] do
+      if (s)
       {
-          sold[totalmen].x = 245;
-          sold[totalmen].y = 170;
-          sold[totalmen].xv = 0;
-          sold[totalmen].yv = 0;
-          sold[totalmen].eject = 0;
-          sold[totalmen].cond = 4;
-          sold[totalmen].screen = 10;
+          s->x = 245;
+          s->y = 170;
+          s->xv = 0;
+          s->yv = 0;
+          s->eject = 0;
+          s->hp = 4;
+          s->screen = 10;
       }
     }  // { if eheli[3] }
    break;
@@ -1190,6 +1247,7 @@ void Doscreen()
    break;
     } 
 
+  EntitiesEnterScreen(); // ( Phase 4: map placements, then data kinds drawn )
   gotoxy (29,23);
   write_str_i16("AMMO:",ammo);
   dostatus();
@@ -1221,40 +1279,49 @@ void Autopilot()
 
 void Enemyshoot()
 {
+    Entity *eh;
 
-    if ((tank.alive) && (tank.screen == onscreen))
-        Fire(tank.x,tank.y,man.x,man.y);
+    if ((tank->alive) && (tank->screen == onscreen))
+        Fire(tank->x,tank->y,man.x,man.y);
 
     for (loop = 1; loop <= totalmen; loop++)
     {
-        if (sold[loop].screen == onscreen) 
-            if ((sold[loop].x > 0) && (sold[loop].x < 320)) 
-                if ((sold[loop].cond > 0) && (sold[loop].yv == 0) && (abs_f64(sold[loop].xv) < 0.2)) 
+        if (SOLD(loop).screen == onscreen) 
+            if ((SOLD(loop).x > 0) && (SOLD(loop).x < 320)) 
+                if ((SOLD(loop).hp > 0) && (SOLD(loop).yv == 0) && (abs_f64(SOLD(loop).xv) < 0.2)) 
                 {
                     if ((onscreen != 3)) 
-                        Fire (sold[loop].x+1,sold[loop].y-4,man.x,man.y*1.5); // ( *1.5 so it shoots a little low )
+                        Fire (SOLD(loop).x+1,SOLD(loop).y-4,man.x,man.y*1.5); // ( *1.5 so it shoots a little low )
                     else if (building[1])
-                        Fire (sold[loop].x+1,sold[loop].y-4,10,110); // ( Fire at base )
-                    else Fire (sold[loop].x+1,sold[loop].y-4,man.x,man.y*1.5);
+                        Fire (SOLD(loop).x+1,SOLD(loop).y-4,10,110); // ( Fire at base )
+                    else Fire (SOLD(loop).x+1,SOLD(loop).y-4,man.x,man.y*1.5);
                 }
     }
 
-    if (eject == 0)
+    FOR_HELIS(eh)
     {
-        if ((enemyheli.alive) && (enemyheli.x < 400) && (enemyheli.y < man.y + 14)) 
-            Fire (enemyheli.x+3,enemyheli.y+4,man.x,man.y+5);
+        if (eject == 0)
+        {
+            if ((eh->alive) && (eh->x < 400) && (eh->y < man.y + 14)) 
+                Fire (eh->x+3,eh->y+4,man.x,man.y+5);
+        }
+        else if ((eh->alive) && (eh->x < 400) && (eh->y < man.y + 20)) 
+            Fire (eh->x+3,eh->y-20,man.x,man.y+5);
     }
-    else if ((enemyheli.alive) && (enemyheli.x < 400) && (enemyheli.y < man.y + 20)) 
-        Fire (enemyheli.x+3,enemyheli.y-20,man.x,man.y+5);
     if (mis == 3) 
-        if ((enemyheli.alive) && (enemyheli.x < 250) && (onscreen == 3)) 
-            Fire (enemyheli.x+3,enemyheli.y+8,33,140);
+        FOR_HELIS(eh)
+        if ((eh->alive) && (eh->x < 250) && (onscreen == 3)) 
+            Fire (eh->x+3,eh->y+8,33,140);
     
     switch (onscreen)
     {
         case 3 : 
-            if ((getdotcolor (240,151) == 3) && (enemyheli.alive) && (enemyheli.x < 325) && (enemyheli.x > 20)) 
-                Fire(240,148,enemyheli.x,enemyheli.y);
+            FOR_HELIS(eh) // ( the good gun shoots at the first heli it can see )
+            if ((getdotcolor (240,151) == 3) && (eh->alive) && (eh->x < 325) && (eh->x > 20)) 
+            {
+                Fire(240,148,eh->x,eh->y);
+                break;
+            }
             break;
         case 6 : 
             if (building[2]) 
@@ -1559,9 +1626,10 @@ void Input2() // ( after eject )
 
 void CheckScreen()
 {
-    if (enemyheli.alive) enemyheli.x = enemyheli.x - 320;
-    if (cruise.alive) cruise.x = cruise.x-320;
-    if (pl.alive) pl.x = pl.x-320;
+    Entity *eh;
+    FOR_HELIS(eh) if (eh->alive) eh->x = eh->x - 320;
+    if (cruise->alive) cruise->x = i16(cruise->x-320);
+    if (pl->alive) pl->x = pl->x-320;
     onscreen = map_east(world_map, onscreen);
     x = x - 295;
     man.x = 5;
@@ -1570,9 +1638,10 @@ void CheckScreen()
 
 void CheckScreen2() // ( going west )
 {
-    if (enemyheli.alive) enemyheli.x = enemyheli.x + 320;
-    if (cruise.alive) cruise.x = cruise.x+320;
-    if (pl.alive) pl.x = pl.x+320;
+    Entity *eh;
+    FOR_HELIS(eh) if (eh->alive) eh->x = eh->x + 320;
+    if (cruise->alive) cruise->x = i16(cruise->x+320);
+    if (pl->alive) pl->x = pl->x+320;
     onscreen = map_west(world_map, onscreen);
     x = x + 300;
     man.x = 302;
@@ -1615,13 +1684,11 @@ void ManCheck2() // ( man on ground )
 
 void DeleteMan (int16_t loop)
 {
-    int16_t counter;
-    counter = 0;
- 
-    do {
-        inc(&counter);
-        sold[loop+counter-1]=sold[loop+counter];
-    } while (!((counter + loop) >= totalmen));
+    // ( was: shift sold[loop+1..totalmen] down one, then dec(&totalmen). Freeing
+    //   the pool slot shifts spawn order the same way. Past the end, the old
+    //   shift only copied stale slots, but the dec still dropped the last man. )
+    Entity *e = ent_nth(&ents, K_SOLDIER, (loop <= totalmen) ? loop : totalmen);
+    if (e) ent_free(&ents, e);
     dec(&totalmen);
     if (totalmen < 0) totalmen = 0;
 }
@@ -1697,66 +1764,66 @@ void DoPlane()
 
     // with pl do
     {
-        putimage (round_(pl.x),round_(pl.y),bplane,0);
-        if (pl.engine < 0)
-            if (pl.xv > pl.engine) pl.xv = pl.xv - 1;
-        pl.x = pl.x + pl.xv;
-        pl.xv = pl.xv / 1.5;
-        pl.y = pl.y + pl.yv+pl.fall;
-        if (pl.y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
+        putimage (round_(pl->x),round_(pl->y),bplane,0);
+        if (pl->engine < 0)
+            if (pl->xv > pl->engine) pl->xv = pl->xv - 1;
+        pl->x = pl->x + pl->xv;
+        pl->xv = pl->xv / 1.5;
+        pl->y = pl->y + pl->yv+pl->fall;
+        if (pl->y < 15)   // ( ceiling: the plane had none -- keep it out of the top HUD row )
         {
-            pl.y = 15;
-            if (pl.yv < 0) pl.yv = 0;
-            if (pl.fall < 0) pl.fall = 0;
+            pl->y = 15;
+            if (pl->yv < 0) pl->yv = 0;
+            if (pl->fall < 0) pl->fall = 0;
         }
-        if ((getpixel (round_(pl.x+3),round_(pl.y+12)) > 0) && (pl.x < 315) && (pl.x > 0))
+        if ((getpixel (round_(pl->x+3),round_(pl->y+12)) > 0) && (pl->x < 315) && (pl->x > 0))
         {
-            pl.y = pl.y - 4;
-            pl.yv = -pl.yv;
-            pl.fall = -pl.fall;
+            pl->y = pl->y - 4;
+            pl->yv = -pl->yv;
+            pl->fall = -pl->fall;
             noise1 = 4;
-            pl.status = pl.status - round_ (pl.fall + pl.yv);
+            pl->hp = pl->hp - round_ (pl->fall + pl->yv);
             hurtpl();
         }
-        if ((getpixel (round_(pl.x-3),round_(pl.y)) > 0) && (pl.x < 320) && (pl.x > 4)) 
+        if ((getpixel (round_(pl->x-3),round_(pl->y)) > 0) && (pl->x < 320) && (pl->x > 4)) 
         {
-            pl.x = pl.x + 4;
-            pl.xv = -pl.xv-4;
+            pl->x = pl->x + 4;
+            pl->xv = -pl->xv-4;
             noise1 = 4;
-            pl.status = pl.status - round_ (pl.fall + pl.yv + 1);
+            pl->hp = pl->hp - round_ (pl->fall + pl->yv + 1);
             hurtpl();
         }
-        if (((onscreen == 3) && (pl.x > -10) && (pl.x < 330)) || (pl.fall > 0)) 
-            if ((time_ == 10) || (time_ == 25) || (time_ == 40) || (time_ == 55)) soldeject (pl.x,pl.y);
-        if ((pl.x < 150+(3-onscreen)*320) && (pl.y < 100)) 
+        if (((onscreen == 3) && (pl->x > -10) && (pl->x < 330)) || (pl->fall > 0)) 
+            if ((time_ == 10) || (time_ == 25) || (time_ == 40) || (time_ == 55)) soldeject (pl->x,pl->y);
+        if ((pl->x < 150+(3-onscreen)*320) && (pl->y < 100)) 
             if ((onscreen > 3) && (building[1])) 
             {
                 building[1] = false;
                 TextDie (1);
             }
-        if ((pl.x < 150+(1-onscreen)*320) && (onscreen > 1)) 
+        if ((pl->x < 150+(1-onscreen)*320) && (onscreen > 1)) 
         {
-            pl.yv = -32;
-            pl.alive = false;
+            pl->yv = -32;
+            pl->alive = false;
         }
-        if (pl.fall > 1) pl.fall = 1;
-        if (pl.fall != 0) pl.fall = pl.fall + 0.02;
-        putimage (round_(pl.x),round_(pl.y),plane,0);
-        if ((pl.status < 1) || (pl.y > 199)) PlCrash();
+        if (pl->fall > 1) pl->fall = 1;
+        if (pl->fall != 0) pl->fall = pl->fall + 0.02;
+        putimage (round_(pl->x),round_(pl->y),plane,0);
+        if ((pl->hp < 1) || (pl->y > 199)) PlCrash();
     } // { with }
 }
 
 void mis19()
 {
-    tank.x = round_(pl.x + 9);
-    tank.y = round_(pl.y + 16);
-    if ((pl.x < 320) && (pl.x > 0)) 
+    tank->x = i16(round_(pl->x + 9));
+    tank->y = i16(round_(pl->y + 16));
+    if ((pl->x < 320) && (pl->x > 0)) 
     {
-        if ((pl.alive)) tank.screen = onscreen;
-        if ((pl.fall != 0)) // (* release tank *)
+        if ((pl->alive)) tank->screen = onscreen;
+        if ((pl->fall != 0)) // (* release tank *)
         {
             step = 1;
-            tank.x = tank.x + 5;
+            tank->x = i16(tank->x + 5);
         }
     }
 }
@@ -1773,88 +1840,88 @@ void DoMen() //  ( enemy soldiers )
 {
 
     for (loop = 1; loop <= totalmen; ++loop) {
-        if (sold[loop].screen == onscreen) 
+        if (SOLD(loop).screen == onscreen) 
         {
-            sold[loop].time = sold[loop].time + 1;
-            if (sold[loop].x < man.x - 40) sold[loop].xv = 0.25 - sold[loop].xv;
-            if (sold[loop].x > man.x + 40) sold[loop].xv = - (0.25 - sold[loop].xv);
-            if (sold[loop].eject < 2) 
+            SOLD(loop).time = SOLD(loop).time + 1;
+            if (SOLD(loop).x < man.x - 40) SOLD(loop).xv = 0.25 - SOLD(loop).xv;
+            if (SOLD(loop).x > man.x + 40) SOLD(loop).xv = - (0.25 - SOLD(loop).xv);
+            if (SOLD(loop).eject < 2) 
             {
-                if ((getdotcolor(round_(sold[loop].x),round_(sold[loop].y+1)) == 0) &&
-                        (getdotcolor(round_(sold[loop].x+2),round_(sold[loop].y+1)) == 0)) 
-                    sold[loop].eject =1;       //          { check under sold }
-                else sold[loop].eject = 0;
+                if ((getdotcolor(round_(SOLD(loop).x),round_(SOLD(loop).y+1)) == 0) &&
+                        (getdotcolor(round_(SOLD(loop).x+2),round_(SOLD(loop).y+1)) == 0)) 
+                    SOLD(loop).eject =1;       //          { check under sold }
+                else SOLD(loop).eject = 0;
             }
-            if (sold[loop].eject == 0) 
+            if (SOLD(loop).eject == 0) 
             {
-                sold[loop].time = -120;
-                if (sold[loop].yv > 0) 
+                SOLD(loop).time = -120;
+                if (SOLD(loop).yv > 0) 
                 {
-                    if (sold[loop].yv > 1) sold[loop].yv = -sold[loop].yv/4;
-                    else sold[loop].yv = 0;
-                    sold[loop].cond = sold[loop].cond + round_(sold[loop].yv); // ( damage taken on impact )
+                    if (SOLD(loop).yv > 1) SOLD(loop).yv = -SOLD(loop).yv/4;
+                    else SOLD(loop).yv = 0;
+                    SOLD(loop).hp = SOLD(loop).hp + round_(SOLD(loop).yv); // ( damage taken on impact )
                 }
             }
-            if (sold[loop].eject == 1) sold[loop].yv = sold[loop].yv + 0.4;
-            if ((getdotcolor(round_ (sold[loop].x+1),round_ (sold[loop].y-4))>0)) // ( check head )
+            if (SOLD(loop).eject == 1) SOLD(loop).yv = SOLD(loop).yv + 0.4;
+            if ((getdotcolor(round_ (SOLD(loop).x+1),round_ (SOLD(loop).y-4))>0)) // ( check head )
             {
-                sold[loop].xv = 0;
-                sold[loop].cond = 0;
+                SOLD(loop).xv = 0;
+                SOLD(loop).hp = 0;
             }
-            if ((getdotcolor(round_(sold[loop].x-1),round_ (sold[loop].y)) > 0)) 
-                if ((sold[loop].xv < 0) && (sold[loop].cond > 0)) 
+            if ((getdotcolor(round_(SOLD(loop).x-1),round_ (SOLD(loop).y)) > 0)) 
+                if ((SOLD(loop).xv < 0) && (SOLD(loop).hp > 0)) 
                 {
-                    sold[loop].xv = 0;  // ( check left side )
-                    sold[loop].yv = -1.2;
+                    SOLD(loop).xv = 0;  // ( check left side )
+                    SOLD(loop).yv = -1.2;
                 }
-            if ((getdotcolor(round_(sold[loop].x+3),round_ (sold[loop].y)) > 0)) 
-                if ((sold[loop].xv > 0) && (sold[loop].cond > 0)) 
+            if ((getdotcolor(round_(SOLD(loop).x+3),round_ (SOLD(loop).y)) > 0)) 
+                if ((SOLD(loop).xv > 0) && (SOLD(loop).hp > 0)) 
                 {
-                    sold[loop].xv = 0;  // ( check right side )
-                    sold[loop].yv = -1.2;
+                    SOLD(loop).xv = 0;  // ( check right side )
+                    SOLD(loop).yv = -1.2;
                 }
-            putpic (pblank,round_ (sold[loop].x),round_ (sold[loop].y));
-            if (abs_f64(sold[loop].yv) < 0.3) sold[loop].yv = 0;
-            sold[loop].xv = sold[loop].xv /1.2;
-            if (sold[loop].time > 19) sold[loop].yv = 1;
-            sold[loop].x = sold[loop].x + sold[loop].xv;
-            sold[loop].y = sold[loop].y + sold[loop].yv;
-            if (sold[loop].y < 15) sold[loop].y = 15;
-            if (sold[loop].time < 20) 
-                if (abs_f64(sold[loop].xv) > 0.1) 
+            putpic (pblank,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+            if (abs_f64(SOLD(loop).yv) < 0.3) SOLD(loop).yv = 0;
+            SOLD(loop).xv = SOLD(loop).xv /1.2;
+            if (SOLD(loop).time > 19) SOLD(loop).yv = 1;
+            SOLD(loop).x = SOLD(loop).x + SOLD(loop).xv;
+            SOLD(loop).y = SOLD(loop).y + SOLD(loop).yv;
+            if (SOLD(loop).y < 15) SOLD(loop).y = 15;
+            if (SOLD(loop).time < 20) 
+                if (abs_f64(SOLD(loop).xv) > 0.1) 
                 {
-                    if (side == 0) putpic (pict1,round_ (sold[loop].x),round_ (sold[loop].y));
-                    if (side == 1) putpic (pict2,round_ (sold[loop].x),round_ (sold[loop].y));
+                    if (side == 0) putpic (pict1,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                    if (side == 1) putpic (pict2,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
                 }
-                else putpic (pict1,round_ (sold[loop].x),round_ (sold[loop].y));
+                else putpic (pict1,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
             else
             {
-                sold[loop].eject = 2;
-                sold[loop].xv = 0;
-                sold[loop].cond = 3;
-                putpic (pict3,round_ (sold[loop].x),round_ (sold[loop].y));
-                if (getdotcolor (round_ (sold[loop].x+1),round_ (sold[loop].y+2)) > 0) 
+                SOLD(loop).eject = 2;
+                SOLD(loop).xv = 0;
+                SOLD(loop).hp = 3;
+                putpic (pict3,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                if (getdotcolor (round_ (SOLD(loop).x+1),round_ (SOLD(loop).y+2)) > 0) 
                 {
-                    sold[loop].time = -120;
-                    sold[loop].eject = 0;
+                    SOLD(loop).time = -120;
+                    SOLD(loop).eject = 0;
                     setfillstyle (1,0);
-                    bar (round_ (sold[loop].x-1),round_ (sold[loop].y-10),round_ (sold[loop].x+4),round_ (sold[loop].y));
+                    bar (round_ (SOLD(loop).x-1),round_ (SOLD(loop).y-10),round_ (SOLD(loop).x+4),round_ (SOLD(loop).y));
                     // ( erase parachute )
                 }
             }
-            if (sold[loop].cond < 1) 
+            if (SOLD(loop).hp < 1) 
                 if ((abs_f64(yv) + abs_f64(xv) < 0.8)) 
-                    if ((getpixel (round_(sold[loop].x+1),round_(sold[loop].y+1)) > 0) ||
-                            (getpixel (round_(sold[loop].x),round_(sold[loop].y+1)) > 0) ||
-                            (getpixel (round_(sold[loop].x+3),round_(sold[loop].y+1)) > 0)) 
+                    if ((getpixel (round_(SOLD(loop).x+1),round_(SOLD(loop).y+1)) > 0) ||
+                            (getpixel (round_(SOLD(loop).x),round_(SOLD(loop).y+1)) > 0) ||
+                            (getpixel (round_(SOLD(loop).x+3),round_(SOLD(loop).y+1)) > 0)) 
                     {
                         gotoxy (1,1);
                         writeln_str("Soldier killed.        ");
-                        putpic (pblank,round_ (sold[loop].x),round_ (sold[loop].y));
-                        PlotDeadSold (sold[loop].x+1,sold[loop].y);
+                        putpic (pblank,round_ (SOLD(loop).x),round_ (SOLD(loop).y));
+                        PlotDeadSold (SOLD(loop).x+1,SOLD(loop).y);
                         DeleteMan (loop);
                     }
-            if (sold[loop].y > 215) DeleteMan (loop);
+            if (SOLD(loop).y > 215) DeleteMan (loop);
         }
     }
     // ( of loop )
@@ -1880,11 +1947,11 @@ void DoFree()
                      else write_str ("Destroy the helicopter     ");
                      break;
             case 7  :
-                     if ((enemyheli.alive) && (enemyheli.x > 320))
+                     if ((enemyheli->alive) && (enemyheli->x > 320))
                          write_str ("Go east              ");
                      break;
             case 8  :
-                     if ((enemyheli.alive) && (enemyheli.x < 0))
+                     if ((enemyheli->alive) && (enemyheli->x < 0))
                          write_str ("Go west              ");
                      break;
         }
@@ -1898,21 +1965,21 @@ void CruiseCrash()
 {
     gotoxy (1,1);
     writeln_str("Missile destroyed.     ");
-    cruise.alive = false;
+    cruise->alive = false;
     if (mis == 18) 
     {
         setbkcolor (15);
         setbkcolor (bkcolor);
         palette (3);
         palette (2);
-        if ((cruise.x < x + 70) && (cruise.x > x - 70)) step = 1;
-        if ((cruise.x < 700+(3-onscreen)*320)) step = 2;
+        if ((cruise->x < x + 70) && (cruise->x > x - 70)) step = 1;
+        if ((cruise->x < 700+(3-onscreen)*320)) step = 2;
     }
-    BlowUp(cruise.x+3,cruise.y,20);
-    BlowUp(cruise.x+3,cruise.y+5,20);
-    if ((cruise.x < 100+(3-onscreen)*320) && (cruise.y > 100)) 
+    BlowUp(cruise->x+3,cruise->y,20);
+    BlowUp(cruise->x+3,cruise->y+5,20);
+    if ((cruise->x < 100+(3-onscreen)*320) && (cruise->y > 100)) 
     {
-        cruise.xv = -32; // ( -32 means base BlowUp )
+        cruise->xv = -32; // ( -32 means base BlowUp )
         building[1] = false;
         TextDie (1);
         if (onscreen == 3) 
@@ -1967,30 +2034,30 @@ void DoHoles()
 
 void DoTank()
 {
-    if (x > tank.x) tank.xv = 1;
-    if (x < tank.x) tank.xv = -1;
+    if (x > tank->x) tank->xv = 1;
+    if (x < tank->x) tank->xv = -1;
 
     {
-        putpic (tank.blank,tank.x,tank.y);
-        if (tank.xv < 0) 
-            if ((getdotcolor (tank.x-2,tank.y-2) > 0) || (getdotcolor (tank.x-2,tank.y+1) == 0)) 
-                tank.xv = 0;
-        if (tank.xv > 0) 
-            if ((getdotcolor (tank.x+12,tank.y+1) == 0) || (getdotcolor (tank.x+12,tank.y-2) > 0)) 
-                tank.xv = 0;
-        if (getdotcolor (tank.x + 5,tank.y+1) > 0) tank.yv = 0;
-        else tank.yv = 1;
-        if (tank.y > 200) tank.alive = false;
-        tank.x = tank.x + tank.xv;
-        tank.y = tank.y + tank.yv;
+        putpic (tankblank,tank->x,tank->y);
+        if (tank->xv < 0) 
+            if ((getdotcolor (tank->x-2,tank->y-2) > 0) || (getdotcolor (tank->x-2,tank->y+1) == 0)) 
+                tank->xv = 0;
+        if (tank->xv > 0) 
+            if ((getdotcolor (tank->x+12,tank->y+1) == 0) || (getdotcolor (tank->x+12,tank->y-2) > 0)) 
+                tank->xv = 0;
+        if (getdotcolor (tank->x + 5,tank->y+1) > 0) tank->yv = 0;
+        else tank->yv = 1;
+        if (tank->y > 200) tank->alive = false;
+        tank->x = i16(tank->x + tank->xv);
+        tank->y = i16(tank->y + tank->yv);
         if (step == 4) mis19();
 
-        if (abs_i16(tank.x) > 1) 
+        if (abs_i16(tank->x) > 1) 
         {
-            if (side == 1) putpic (tank.pic1,tank.x,tank.y);
-            if (side == 0) putpic (tank.pic2,tank.x,tank.y);
+            if (side == 1) putpic (tankpic1,tank->x,tank->y);
+            if (side == 0) putpic (tankpic2,tank->x,tank->y);
         }
-        else putpic (tank.pic1,tank.x,tank.y);
+        else putpic (tankpic1,tank->x,tank->y);
 
     } // ( of with )
 } // ( of DoTank )
@@ -1998,13 +2065,18 @@ void DoTank()
 
 void Noises() // ( all but crash )
 {
-    if (noise2 == 0) nosound();
-    if (noise2 > 0) sound (noise2*5+500);
-    if (noise1 == 0) nosound();
-    if (noise3 == 0) nosound();
-    if (noise3 > 0) sound (noise3*100+2000);
-    if (noise1 > 1) sound (50);
-    if (noise1 == 1) sound (35);
+    // ( Phase 4: these used to call sound() in a row and the last one won.
+    //   They ask the arbiter now (base/sound_arbiter.h), with everything the
+    //   enemies asked for since the last tick, and the most important plays:
+    //   hitting the ground, then the missile, then the bomb, then the nearest
+    //   enemy. A counter hitting 0 only silences if nobody else wants the
+    //   speaker. Sound is not sim state: no digest moves. )
+    if (noise1 > 1) snd_request (SND_PLAYER_DAMAGE, 50, 0);
+    if (noise1 == 1) snd_request (SND_PLAYER_DAMAGE, 35, 0);
+    if (noise3 > 0) snd_request (SND_PLAYER_WEAPON, noise3*100+2000, 0);
+    if (noise2 > 0) snd_request (SND_PLAYER_WEAPON, noise2*5+500, 0);
+    if ((noise1 == 0) || (noise2 == 0) || (noise3 == 0)) snd_request (SND_RELEASE, 0, 0);
+    snd_commit();
     dec(&noise1);
     dec(&noise2);
     dec(&noise3);
@@ -2021,7 +2093,7 @@ void Main()
 
         DrawTopHud(); // Phase 1: expanded munitions readout in the reserved top bar
 
-        if ((tank.screen == onscreen) && (tank.alive == true)) DoTank();
+        if ((tank->screen == onscreen) && (tank->alive == true)) DoTank();
         else if (step == 4) DoTank();
 
         // ( if side is 1 its now 0, and vice-versa )
@@ -2049,19 +2121,19 @@ void Main()
         if (totalmen > 0) DoMen();
         if (eject == 1) ManCheck();
         if (eject == 2) ManCheck2();
-        if (cruise.alive) 
+        if (cruise->alive) 
         {
-            putpic (cruise.blank,cruise.x,cruise.y);
-            cruise.x = cruise.x + cruise.xv;
-            cruise.y = cruise.y + cruise.yv;
-            if (side == 1) putpic (cruise.pic1,cruise.x,cruise.y);
-            if (side == 0) putpic (cruise.pic2,cruise.x,cruise.y);
-            if (cruise.y < 15) { cruise.y = 15; cruise.yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
-            if (cruise.y > 55) cruise.yv = -1;
-            if (cruise.x < 100+(3-onscreen)*320) cruise.yv = 6;
-            if ((getdotcolor(cruise.x-1,cruise.y+2) > 0) || (cruise.y > 195)) CruiseCrash();
+            putpic (cruiseblank,cruise->x,cruise->y);
+            cruise->x = i16(cruise->x + cruise->xv);
+            cruise->y = i16(cruise->y + cruise->yv);
+            if (side == 1) putpic (cruisepic1,cruise->x,cruise->y);
+            if (side == 0) putpic (cruisepic2,cruise->x,cruise->y);
+            if (cruise->y < 15) { cruise->y = 15; cruise->yv = 1; }   // ( ceiling: keep cruise out of the top HUD row )
+            if (cruise->y > 55) cruise->yv = -1;
+            if (cruise->x < 100+(3-onscreen)*320) cruise->yv = 6;
+            if ((getdotcolor(cruise->x-1,cruise->y+2) > 0) || (cruise->y > 195)) CruiseCrash();
         }
-        if (pl.alive) DoPlane();
+        if (pl->alive) DoPlane();
         if ((eject > 0) && (landed == 2)) 
             if ((y > man.y -8) && (y < man.y + 8) && (x < man.x + 10) && (x > man.x -6) && (man.cond > 0)) 
             {
@@ -2105,7 +2177,8 @@ void Main()
         if (sounds == 2) EngineSounds();
         if ((man.x > 313)) CheckScreen();
         if ((man.x < 1)) CheckScreen2();
-        if (enemyheli.alive) MoveEnemyHeli();
+        { Entity *eh; FOR_HELIS(eh) if (eh->alive) MoveEnemyHeli(eh); }
+        EntitiesThink(); // ( Phase 4: data kinds on this screen )
         inc(&time_);
         if (time_ == 20) Enemyshoot();
         if ((lvl == 1) && (time_ == 35) && (x > 0) && (x < 320)) 
@@ -2147,13 +2220,14 @@ void Main()
             if ((eject == 0) && (y > 150) && (x > 40) && (x < 60) && (step == 0)) 
                 draw (50,174,51,174,2);
         }
-        if ((enemyheli.alive) && (onscreen > 3) && ((onscreen-4) * 320+enemyheli.x < 0) && (time_ == 30) &&
-                ((onscreen-4) * 320+enemyheli.x > -320) && (building[1])) 
+        { Entity *eh; FOR_HELIS(eh)
+        if ((eh->alive) && (onscreen > 3) && ((onscreen-4) * 320+eh->x < 0) && (time_ == 30) &&
+                ((onscreen-4) * 320+eh->x > -320) && (building[1])) 
         {
             // (* if enemyheli is near base and pilot isn't then enemyheli kills base *)
             TextDie (1);  // (* display good base dead *)
             building[1] = false;
-        }
+        } }
         if (onscreen == 17)
         {
             if ((eject > 0) && (man.y > 145) && (man.x > 20) && (man.x < 40)) 
@@ -2304,6 +2378,7 @@ void* gamecode(void *arg)
 
     plane = getmem(imagesize (101,100,119,110));
     bplane = getmem(imagesize (101,100,119,110));
+    LegacyInit(); // ( Phase 4: before DrawHeli(), which fills no slot but reads none either )
     DrawEnemy();
     DrawHeli();
     DrawHeli2();
@@ -2321,9 +2396,9 @@ void* gamecode(void *arg)
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);
         delay (2000);
-        if (pl.yv == -32) pl.alive = true;
+        if (pl->yv == -32) pl->alive = true;
         if (free_ == false) MissionResults (&pilot,onscreen,CalcDif,man.cond,mis,time2,time_,building,deheli,
-                cruise.alive,tank.alive,pl.alive,cruise.xv,step,damage,totalejects,level,HitTotal);
+                cruise->alive,tank->alive,pl->alive,cruise->xv,step,damage,totalejects,level,HitTotal);
         else
             if ((man.cond < 1) && (onscreen == 3) && (x < 50) && (y > 133) && (time2 < 5)) 
                 Practice3();
@@ -2341,3 +2416,5 @@ void* gamecode(void *arg)
 
     return NULL;
 }
+
+#include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )
