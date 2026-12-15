@@ -179,28 +179,29 @@ void do_load_pilots()
         rn--;
 
         char *saveptr;
+        char *line = lptr; // ( lptr stays getline's buffer: it is reused, then freed )
 
-        char *e_name = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *e_name = strtok_r(line, " ", &saveptr); line = NULL;
         if (!e_name) break;
         p_unescape(t_pilot[i].name, e_name);
 
-        char *s_totalmissions = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *s_totalmissions = strtok_r(line, " ", &saveptr); line = NULL;
         if (!s_totalmissions) break;
         t_pilot[i].totalmissions = atoi(s_totalmissions);
 
-        char *s_totalscore = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *s_totalscore = strtok_r(line, " ", &saveptr); line = NULL;
         if (!s_totalscore) break;
         t_pilot[i].totalscore = atoi(s_totalscore);
 
-        char *s_dmg = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *s_dmg = strtok_r(line, " ", &saveptr); line = NULL;
         if (!s_dmg) break;
         t_pilot[i].dmg = atoi(s_dmg);
 
-        char *e_status = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *e_status = strtok_r(line, " ", &saveptr); line = NULL;
         if (!e_status) break;
         p_unescape(t_pilot[i].status, e_status);
 
-        char *e_rank = strtok_r(lptr, " ", &saveptr); lptr = NULL;
+        char *e_rank = strtok_r(line, " ", &saveptr); line = NULL;
         if (!e_rank) break;
         p_unescape(t_pilot[i].rank, e_rank);
     }
