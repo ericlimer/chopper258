@@ -16,6 +16,10 @@
 #include <time.h>
 #include <unistd.h>
 #include <stdint.h>
+#include <dirent.h>
+#include <errno.h>
+#include <limits.h>
+#include <sys/stat.h>
 
 // ---------------------------------------------------------------- modes ----
 static bool         s_headless    = false;
@@ -34,8 +38,14 @@ static const char *s_data_dir = NULL;
 static uint64_t s_map_hash      = 0;
 static bool     s_rec_map_known = false;
 
-static char s_rec_path[1024];
-static char s_digest_path[1024];
+static char s_rec_path[PATH_MAX];
+static char s_digest_path[PATH_MAX];
+
+// Session recording (#19): normal play is REC_RECORD with s_session set. It
+// writes a file at each mission end, and the game still uses the real roster.
+static bool s_session = false;
+// --feed: the "keyboard" is another recording's input (tests/sessions.sh).
+static bool s_fed     = false;
 
 // ---------------------------------------------------------------- seeds ----
 static uint64_t s_seed_world = 0x243F6A8885A308D3ULL;
@@ -59,6 +69,22 @@ static size_t    s_rk_n        = 0, s_rk_cap = 0;
 static uint64_t  s_kp_idx        = 0;   // next keypressed ordinal
 static size_t    s_kp_true_cur   = 0;
 static size_t    s_rk_idx        = 0;   // next readkey ordinal
+
+// --feed: the same arrays, holding the input to play while recording anew.
+static struct {
+    uint64_t  kp_calls, kp_idx;
+    uint64_t *kp_true;
+    size_t    kp_true_n, kp_true_cur;
+    int      *rk;
+    size_t    rk_n, rk_idx;
+} s_feed;
+
+// ------------------------------------------------------- roster reads ----
+// One entry per harness_fopen_input() of a session, in call order. Recorded
+// like input, because the game re-reads the roster before every mission.
+typedef struct { char *data; size_t len; } roster_t;   // len 0 = no file
+static roster_t *s_roster   = NULL;
+static size_t    s_roster_n = 0, s_roster_idx = 0;
 
 // ------------------------------------------------------------- digests ----
 typedef struct { uint64_t sim, frame; } digest_t;
@@ -108,6 +134,20 @@ static void push_dig(uint64_t sim, uint64_t frame)
     s_dig[s_dig_n].sim = sim;
     s_dig[s_dig_n].frame = frame;
     s_dig_n++;
+}
+
+static roster_t *push_roster(void)
+{
+    s_roster = xrealloc(s_roster, (s_roster_n + 1) * sizeof *s_roster);
+    s_roster[s_roster_n] = (roster_t) { NULL, 0 };
+    return &s_roster[s_roster_n++];
+}
+
+static void roster_append(roster_t *r, const void *data, size_t n)
+{
+    r->data = xrealloc(r->data, r->len + n);
+    memcpy(r->data + r->len, data, n);
+    r->len += n;
 }
 
 static void set_paths(const char *rec)
@@ -169,17 +209,34 @@ static void load_rec(const char *path)
             unsigned long ord; long val;
             if (sscanf(line + 3, "%lu %ld", &ord, &val) == 2)
                 push_rk((int) val);
+        } else if (strncmp(line, "roster", 6) == 0 && line[6] != '+') {
+            push_roster();          // "roster" starts a read; no "roster+" = no file
+        } else if (strncmp(line, "roster+ ", 8) == 0 && s_roster_n > 0) {
+            unsigned b;
+            for (const char *p = line + 8; sscanf(p, "%2x", &b) == 1; p += 2) {
+                char c = (char) b;
+                roster_append(&s_roster[s_roster_n - 1], &c, 1);
+            }
         }
     }
     fclose(f);
-    load_expected_digest();
+    if (s_rec == REC_REPLAY) load_expected_digest();
 }
 
 // ----------------------------------------------------------- file save ----
-static void write_rec(void)
+// Both return false (after saying why) if the file isn't safely on disk.
+static bool close_written(FILE *f, const char *path)
+{
+    bool ok = !ferror(f);
+    if (fclose(f) != 0) ok = false;
+    if (!ok) fprintf(stderr, "harness: error writing %s\n", path);
+    return ok;
+}
+
+static bool write_rec(void)
 {
     FILE *f = fopen(s_rec_path, "wb");
-    if (!f) { fprintf(stderr, "harness: cannot write %s\n", s_rec_path); return; }
+    if (!f) { fprintf(stderr, "harness: cannot write %s\n", s_rec_path); return false; }
     fprintf(f, "CHOPPER258-REC 1\n");
     fprintf(f, "world %llu\n", (unsigned long long) s_seed_world);
     fprintf(f, "play %llu\n",  (unsigned long long) s_seed_play);
@@ -193,18 +250,165 @@ static void write_rec(void)
     }
     for (size_t i = 0; i < s_rk_n; i++)
         fprintf(f, "rk %zu %d\n", i, s_rk[i]);
-    fclose(f);
+    for (size_t i = 0; i < s_roster_n; i++) {
+        fprintf(f, "roster\n");
+        for (size_t j = 0; j < s_roster[i].len; j++) {
+            if (j % 64 == 0) fprintf(f, "%sroster+ ", j ? "\n" : "");
+            fprintf(f, "%02x", (unsigned char) s_roster[i].data[j]);
+        }
+        if (s_roster[i].len) fprintf(f, "\n");
+    }
+    return close_written(f, s_rec_path);
 }
 
-static void write_digest(void)
+static bool write_digest(void)
 {
     FILE *f = fopen(s_digest_path, "wb");
-    if (!f) { fprintf(stderr, "harness: cannot write %s\n", s_digest_path); return; }
+    if (!f) { fprintf(stderr, "harness: cannot write %s\n", s_digest_path); return false; }
     for (size_t t = 0; t < s_dig_n; t++)
         fprintf(f, "%zu %016llx %016llx\n", t,
                 (unsigned long long) s_dig[t].sim,
                 (unsigned long long) s_dig[t].frame);
-    fclose(f);
+    return close_written(f, s_digest_path);
+}
+
+// ------------------------------------------------------------ sessions ----
+#define SESSIONS_KEPT   50
+#define NAMED_MISSIONS  10      // keeps the longest name under NAME_MAX (255)
+
+static char s_sess_stamp[32];               // launch time, starts every name
+static char s_sess_dir[PATH_MAX - 512];     // "" until the first write
+static char s_sess_path[PATH_MAX];          // the .rec on disk now, or ""
+static char s_sess_names[NAMED_MISSIONS][32];
+static int  s_sess_missions = 0;
+static bool s_sess_broken   = false;        // warned once; stop trying
+
+// mkdir -p, then remember it. False if there is nowhere to write.
+static bool session_dir(void)
+{
+    if (s_sess_dir[0]) return true;
+    const char *xdg = getenv("XDG_STATE_HOME"), *home = getenv("HOME");
+    char d[sizeof s_sess_dir];
+    int n;
+    if (xdg && xdg[0] == '/') n = snprintf(d, sizeof d, "%s/chopper258/sessions", xdg);
+    else if (home && home[0]) n = snprintf(d, sizeof d, "%s/.local/state/chopper258/sessions", home);
+    else return false;
+    if (n < 0 || (size_t) n >= sizeof d) return false;
+    for (char *p = d + 1; ; p++) {
+        if (*p != '/' && *p != 0) continue;
+        char c = *p;
+        *p = 0;
+        if (mkdir(d, 0755) != 0 && errno != EEXIST) return false;
+        *p = c;
+        if (!c) break;
+    }
+    strcpy(s_sess_dir, d);
+    return true;
+}
+
+// Only names we could have made: YYYYMMDD-HHMMSS_*.rec
+static int is_session_rec(const struct dirent *e)
+{
+    const char *n = e->d_name;
+    size_t len = strlen(n);
+    for (int i = 0; i < 15; i++)
+        if (i == 8 ? n[i] != '-' : (n[i] < '0' || n[i] > '9')) return 0;
+    return n[15] == '_' && strcmp(n + len - 4, ".rec") == 0;
+}
+
+static void unlink_pair(const char *rec)
+{
+    char dig[PATH_MAX];
+    snprintf(dig, sizeof dig, "%.*s.digest", (int) (strlen(rec) - 4), rec);
+    unlink(rec);
+    unlink(dig);
+}
+
+static void prune_sessions(void)
+{
+    struct dirent **e;
+    int n = scandir(s_sess_dir, &e, is_session_rec, alphasort);   // oldest first
+    for (int i = 0; i < n; i++) {
+        if (i < n - SESSIONS_KEPT) {
+            char path[PATH_MAX];
+            snprintf(path, sizeof path, "%s/%s", s_sess_dir, e[i]->d_name);
+            unlink_pair(path);
+        }
+        free(e[i]);
+    }
+    if (n >= 0) free(e);
+}
+
+// Write everything since launch, under a name listing the missions so far, and
+// drop the previous, shorter version. Nothing here may stop the game.
+static void session_save(void)
+{
+    if (s_sess_broken) return;
+    s_sess_broken = true;                   // until this save succeeds
+    if (!session_dir()) {
+        fprintf(stderr, "chopper258: no folder for session recordings; not keeping this one\n");
+        return;
+    }
+
+    char name[256], path[PATH_MAX], dig[PATH_MAX], tmp[PATH_MAX];
+    size_t L = (size_t) snprintf(name, sizeof name, "%s", s_sess_stamp);
+    for (int i = 0; i < s_sess_missions && i < NAMED_MISSIONS; i++)
+        L += (size_t) snprintf(name + L, sizeof name - L, "_%s", s_sess_names[i]);
+    if (s_sess_missions > NAMED_MISSIONS)
+        snprintf(name + L, sizeof name - L, "_and-%d-more", s_sess_missions - NAMED_MISSIONS);
+    snprintf(path, sizeof path, "%s/%s.rec", s_sess_dir, name);
+    snprintf(dig,  sizeof dig,  "%s/%s.digest", s_sess_dir, name);
+
+    // Write aside, then rename: a kill mid-write can't damage a finished one.
+    snprintf(tmp, sizeof tmp, "%s/.writing-%ld.rec", s_sess_dir, (long) getpid());
+    set_paths(tmp);
+    if (!write_digest() || !write_rec()
+        || rename(s_digest_path, dig) != 0 || rename(s_rec_path, path) != 0) {
+        fprintf(stderr, "chopper258: could not save the session recording in %s\n", s_sess_dir);
+        unlink_pair(s_rec_path);
+        return;
+    }
+    if (s_sess_path[0] && strcmp(s_sess_path, path) != 0) unlink_pair(s_sess_path);
+    strcpy(s_sess_path, path);
+    prune_sessions();
+    s_sess_broken = false;
+}
+
+void harness_session_mission(int mission, bool alive)
+{
+    if (!s_session) return;
+    if (s_sess_missions < NAMED_MISSIONS) {
+        char *out = s_sess_names[s_sess_missions];
+        const char *fate = alive ? "alive" : "killed";
+        if (mission > 0) snprintf(out, sizeof s_sess_names[0], "m%02d-%s", mission, fate);
+        else             snprintf(out, sizeof s_sess_names[0], "practice-%s", fate);
+    }
+    s_sess_missions++;
+    session_save();
+}
+
+void harness_session_score(int score)
+{
+    if (!s_session || s_sess_missions == 0) return;
+    if (s_sess_missions <= NAMED_MISSIONS) {
+        char *out = s_sess_names[s_sess_missions - 1];
+        size_t L = strlen(out);
+        snprintf(out + L, sizeof s_sess_names[0] - L, "-%dpts", score);
+    }
+    session_save();
+}
+
+// Turn what load_rec() just read into the keyboard for a new recording.
+static void feed_from_loaded(void)
+{
+    s_feed.kp_calls = s_kp_calls;
+    s_feed.kp_true = s_kp_true;  s_feed.kp_true_n = s_kp_true_n;
+    s_feed.rk = s_rk;            s_feed.rk_n = s_rk_n;
+    s_kp_calls = 0;
+    s_kp_true = NULL;  s_kp_true_n = s_kp_true_cap = 0;
+    s_rk = NULL;       s_rk_n = s_rk_cap = 0;
+    s_roster_n = 0;
+    s_fed = true;
 }
 
 static void harness_atexit(void) { harness_finish(0); }
@@ -212,7 +416,8 @@ static void harness_atexit(void) { harness_finish(0); }
 // ---------------------------------------------------------------- init ----
 void harness_init_from_args(int argc, char **argv)
 {
-    const char *rec = NULL, *rep = NULL;
+    const char *rec = NULL, *rep = NULL, *feed = NULL;
+    bool sessions = true;
     bool force_virtual = false, force_paced = false, seed_explicit = false;
     uint64_t seed_val = 0;
 
@@ -228,6 +433,8 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
         else if (strcmp(a, "--record") == 0 && i + 1 < argc) rec = argv[++i];
         else if (strcmp(a, "--replay") == 0 && i + 1 < argc) rep = argv[++i];
+        else if (strcmp(a, "--feed")   == 0 && i + 1 < argc) feed = argv[++i];
+        else if (strcmp(a, "--no-session") == 0) sessions = false;
         else if (strcmp(a, "--data")   == 0 && i + 1 < argc) s_data_dir = argv[++i];
         else if (strcmp(a, "--seed")   == 0 && i + 1 < argc) {
             seed_explicit = true; seed_val = strtoull(argv[++i], NULL, 0);
@@ -237,12 +444,21 @@ void harness_init_from_args(int argc, char **argv)
         }
     }
 
-    if (rec && rep) {
-        fprintf(stderr, "harness: --record and --replay are mutually exclusive\n");
+    if (rep && (rec || feed)) {
+        fprintf(stderr, "harness: --replay can't be combined with --record or --feed\n");
         exit(2);
     }
     if (rec) { s_rec = REC_RECORD; set_paths(rec); }
     else if (rep) { s_rec = REC_REPLAY; set_paths(rep); }
+    else if (sessions && !s_debug && (!s_headless || feed)) {
+        // Normal play. --debug is left out: its palette keys wouldn't replay.
+        // The self-check and dump modes pass through here too, but only a
+        // finished mission writes anything.
+        s_rec = REC_RECORD;
+        s_session = true;
+        time_t now = time(NULL);
+        strftime(s_sess_stamp, sizeof s_sess_stamp, "%Y%m%d-%H%M%S", localtime(&now));
+    }
 
     if (force_virtual)                         s_clock = CLK_VIRTUAL;
     else if (force_paced)                      s_clock = CLK_PACED;
@@ -251,7 +467,11 @@ void harness_init_from_args(int argc, char **argv)
 
     if (s_rec == REC_REPLAY) {
         load_rec(rep);              // seeds + input come from the recording
+    } else if (feed && !seed_explicit) {
+        load_rec(feed);
+        feed_from_loaded();
     } else {
+        if (feed) { load_rec(feed); feed_from_loaded(); }
         uint64_t base;
         if (seed_explicit) {
             base = seed_val;
@@ -266,7 +486,7 @@ void harness_init_from_args(int argc, char **argv)
         if (s_seed_play  == 0) s_seed_play  = 0x13198A2E03707344ULL;
     }
 
-    if (s_rec == REC_RECORD)
+    if (s_rec == REC_RECORD && !s_session)
         atexit(harness_atexit);
 }
 
@@ -280,7 +500,7 @@ const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }
 rec_mode_t   harness_rec_mode(void)    { return s_rec; }
 clock_mode_t harness_clock_mode(void)  { return s_clock; }
-bool         harness_is_replaying(void){ return s_rec == REC_REPLAY; }
+bool         harness_is_replaying(void){ return s_rec == REC_REPLAY || s_fed; }
 
 // --------------------------------------------------------------- clock ----
 void    harness_advance_ns(int64_t ns) { if (ns > 0) s_sim_ns += ns; }
@@ -295,8 +515,25 @@ void harness_get_seeds(uint64_t *world, uint64_t *play)
 }
 
 // --------------------------------------------------------------- input ----
+static bool feed_keypressed(void)
+{
+    if (s_feed.kp_idx >= s_feed.kp_calls) harness_finish(0);
+    uint64_t ord = s_feed.kp_idx++;
+    if (s_feed.kp_true_cur >= s_feed.kp_true_n || s_feed.kp_true[s_feed.kp_true_cur] != ord)
+        return false;
+    s_feed.kp_true_cur++;
+    return true;
+}
+
+static char feed_readkey(void)
+{
+    if (s_feed.rk_idx >= s_feed.rk_n) { harness_finish(0); return 0; }
+    return (char) s_feed.rk[s_feed.rk_idx++];
+}
+
 bool harness_keypressed(bool real)
 {
+    if (s_fed) real = feed_keypressed();
     switch (s_rec) {
     case REC_OFF:
         return real;
@@ -324,6 +561,7 @@ bool harness_keypressed(bool real)
 
 char harness_readkey(char real)
 {
+    if (s_fed) real = feed_readkey();
     switch (s_rec) {
     case REC_OFF:
         return real;
@@ -400,7 +638,7 @@ void harness_finish(int status)
     if (done) { if (s_headless) exit(status); return; }
     done = true;
 
-    if (s_rec == REC_RECORD) {
+    if (s_rec == REC_RECORD && !s_session) {   // a session is saved at mission ends
         write_rec();
         write_digest();
         fprintf(stderr, "harness: recorded %llu ticks to %s (+ %s)\n",
@@ -460,10 +698,29 @@ void harness_set_map_hash(uint64_t hash)
 }
 
 // --- external file isolation ---------------------------------------------
+static FILE *open_roster(const roster_t *r)
+{
+    return r->len ? fmemopen(r->data, r->len, "rb") : NULL;
+}
+
 FILE *harness_fopen_input(const char *path)
 {
-    // Record and replay must not depend on ambient files (pilots.txt), so the
-    // roster falls back to its built-in defaults. Normal play reads the file.
+    // A session plays with the real roster, so it keeps what each read saw.
+    if (s_session) {
+        roster_t *r = push_roster();
+        FILE *f = fopen(path, "rb");
+        if (!f) return NULL;
+        char buf[4096];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof buf, f)) > 0) roster_append(r, buf, n);
+        fclose(f);
+        return open_roster(r);
+    }
+    // Replaying one hands the same reads back, in order.
+    if (s_rec == REC_REPLAY && s_roster_idx < s_roster_n)
+        return open_roster(&s_roster[s_roster_idx++]);
+    // Deliberate recordings and their replays must not depend on ambient files,
+    // so the roster falls back to its built-in defaults.
     if (s_rec != REC_OFF) return NULL;
     return fopen(path, "rb");
 }
@@ -471,6 +728,7 @@ FILE *harness_fopen_input(const char *path)
 FILE *harness_fopen_output(const char *path)
 {
     // Record and replay must not persist to the real save; discard the write.
-    if (s_rec != REC_OFF) return fopen("/dev/null", "wb");
+    // A session is normal play: it saves.
+    if (s_rec != REC_OFF && !s_session) return fopen("/dev/null", "wb");
     return fopen(path, "wb");
 }

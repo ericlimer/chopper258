@@ -2392,6 +2392,8 @@ void* gamecode(void *arg)
         Main();
         CalcTime();
         harness_game_tick(); // Phase 0: capture the outcome-deciding CalcDif
+        harness_session_mission(free_ ? 0 : mis, man.cond > 0); // keep this play session (#19)
+        int16_t scorewas = pilot.totalscore;
         nosound();
         for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
             freemem(hole.image[loop],hole.size[loop]);
@@ -2408,6 +2410,7 @@ void* gamecode(void *arg)
         if (free_ == false)
         {
             Save(&pilot, pilnum);
+            harness_session_score(pilot.totalscore - scorewas);
         }
 
         keyhit = '@';
