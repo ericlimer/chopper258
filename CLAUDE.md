@@ -34,7 +34,9 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --entity-selftest               # entity system checks + digest (tests/entities.expected)
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
-./bin/chopper258                                 # play normally (paced, no recording)
+./bin/chopper258                                 # play normally (paced; keeps a session recording)
+./bin/chopper258 --no-session                    # play without keeping one
+make promote [S=last NAME=mission12]             # session -> golden, if it replays green; bare: list them
 ./bin/chopper258 --debug                         # play with dev toggles (p=palette, c=bkcolor)
 ```
 
@@ -84,6 +86,12 @@ Things that are non-obvious and already bit us once:
     is untouched. **Lesson: any file/network/env the sim reads is external state
     the harness must control — audit for more before trusting a new golden path.**
     (`pilots.txt` is now gitignored.)
+    **Session recordings (#19) are the exception:** normal play must use the real roster, so
+    every `harness_fopen_input()` read is stored in the `.rec` ("roster" lines) and handed back
+    in order on replay. They hold everything since launch, not one mission each: `del`,
+    `sounds`, `aeject`, `curreheli`, the RNG and the clock carry over from mission to mission,
+    so a file cut at `Start()` would not replay. They are written only at mission ends, from
+    the game thread, so closing the window loses just the mission in progress.
 11. **Pause must freeze the *virtual* clock, not just the render.** The digest is one
     tick per `Main()` loop; `Pause()` runs mid-tick and emits no ticks, so it is invisible
     to the sim trail *as long as it advances no game state*. The trap is the clock:
