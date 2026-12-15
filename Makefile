@@ -69,7 +69,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 #   make asan   -- build a sanitizer variant WITHOUT -DNDEBUG (F-7) and run the
 #                  same golden suite under AddressSanitizer + UBSan.
 # ---------------------------------------------------------------------------
-.PHONY: all clean test asan record test-text
+.PHONY: all clean test asan record promote test-text
 
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
@@ -84,6 +84,7 @@ ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
 test: all
 	@BIN=./bin/chopper258 bash tests/run.sh
 	@BIN=./bin/chopper258 bash tests/selfcheck.sh
+	@BIN=./bin/chopper258 bash tests/sessions.sh
 	@BIN=./bin/chopper258 bash tests/terrain.sh
 	@BIN=./bin/chopper258 bash tests/entities.sh
 
@@ -96,6 +97,7 @@ $(ASAN_BIN): $(SRCS) $(ASAN_HDRS) Makefile
 
 asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/run.sh
+	@BIN=$(ASAN_BIN) bash tests/sessions.sh
 	@BIN=$(ASAN_BIN) bash tests/terrain.sh
 	@BIN=$(ASAN_BIN) bash tests/entities.sh
 
@@ -106,6 +108,12 @@ asan: $(ASAN_BIN)
 record: all
 	@test -n "$(REC)" || { echo "usage: make record REC=tests/golden/<name>.rec [SEED=n]"; exit 2; }
 	@./bin/chopper258 --record "$(REC)" $(if $(SEED),--seed $(SEED),) || true
+
+# Turn a kept play session into a golden, if it replays green. Usage:
+#   make promote                            list the latest sessions
+#   make promote S=last NAME=mission12      (S= a listed name, a path, or last)
+promote: all
+	@BIN=./bin/chopper258 bash tests/promote.sh "$(S)" "$(NAME)"
 
 # Unit-test the text layout engine against the real font data, headless (no SDL).
 test-text:
