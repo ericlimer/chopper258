@@ -176,6 +176,8 @@ data/               JSON content (see data/README.md): maps/map1.json (terrain, 
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
+tests/sessions.sh   session recordings: normal play driven headless with --feed
+tests/promote.sh    make promote: a kept play session -> tests/golden/, if it replays green
 tests/entities.*    entity selftest output + bad-content refusals
 tests/missions.*    mission selftest output + bad-content refusals
 tests/legacy/       the deleted mission code, verbatim: the oracle --mission-selftest checks against

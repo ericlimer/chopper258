@@ -129,7 +129,7 @@ int main(int argc, char **argv)
     // harness exit()s with a pass/fail status.
     if (harness_is_headless())
     {
-        if (harness_rec_mode() == REC_RECORD)
+        if (harness_rec_mode() == REC_RECORD && !harness_is_replaying())
         {
             fprintf(stderr, "harness: --record needs a live keyboard; "
                             "run it without --headless\n");

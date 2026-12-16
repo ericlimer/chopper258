@@ -37,6 +37,9 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --debug               enable developer-only key toggles (palette/bkcolor)
 //   --record  <file.rec>  record input + seeds + per-tick digests to <file>
 //   --replay  <file.rec>  replay input + seeds from <file>, compare digests
+//   --no-session          don't keep a recording of this normal-play session
+//   --feed    <file.rec>  play <file>'s input as if typed, recording as usual
+//                         (a session, or --record); for tests, works headless
 //   --virtual             force the virtual (instant) clock
 //   --paced               force the paced (real-sleep) clock
 //   --seed    <n>         seed both RNG streams from <n> (record/off only)
@@ -83,7 +86,7 @@ bool harness_keypressed(bool real);
 // readkey(): in RECORD, record `real` and return it; in REPLAY, return the
 // recorded value. `real` is computed by the caller only when not replaying.
 char harness_readkey(char real);
-// True while replaying, so turbo.c can skip the real (blocking) readkey path.
+// True while input comes from a file (--replay, --feed), so turbo.c can skip the real (blocking) readkey path.
 bool harness_is_replaying(void);
 
 // --- digest --------------------------------------------------------------
@@ -99,6 +102,17 @@ void harness_tick(uint64_t sim_hash, uint64_t frame_hash);
 // Flush record files / print replay summary, then exit(status) if headless.
 void harness_finish(int status);
 
+// --- session recordings (#19) --------------------------------------------
+// Normal play (no --record/--replay/--debug) records too, to
+// ${XDG_STATE_HOME:-~/.local/state}/chopper258/sessions/, newest 50 kept:
+//   20261215-180030_m07-alive-60pts_m12-killed-2pts.rec (+ .digest)
+// One file per launch, rewritten as each mission ends: later missions inherit
+// state from earlier ones (toggles, RNG, the clock), so only the whole run
+// since launch replays. `make promote` turns one into a golden.
+// Both are no-ops unless this run is a session.
+void harness_session_mission(int mission, bool alive); // it just ended; 0 = practice
+void harness_session_score(int score);                 // ...and scored this
+
 // --- content files -------------------------------------------------------
 // Content files are external state the sim reads (CLAUDE.md learning 10), and a
 // .rec doesn't contain them. The hash covers the map file and, since Phase 4,
@@ -113,8 +127,10 @@ void harness_set_missions_hash(uint64_t hash);
 // --- external file isolation ---------------------------------------------
 // The game's only external state is pilots.txt (the roster). Roster selection
 // depends on pilot status, so a live, mutable pilots.txt makes replays
-// non-reproducible. During record AND replay these route file access so a
+// non-reproducible. Under --record and its replays these route file access so a
 // golden uses the fixed default roster and never persists -- goldens stay
-// self-contained. Under REC_OFF (normal play) they are the real fopen calls.
-FILE *harness_fopen_input(const char *path);   // NULL during record/replay
-FILE *harness_fopen_output(const char *path);  // /dev/null during record/replay
+// self-contained. A session recording (normal play) uses the real file and
+// stores the content of every read in the .rec ("roster" lines), which its
+// replay hands back in order; a replay never writes the real file.
+FILE *harness_fopen_input(const char *path);
+FILE *harness_fopen_output(const char *path);  // /dev/null during --record/--replay

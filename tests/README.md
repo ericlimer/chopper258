@@ -36,6 +36,38 @@ Recordings also store a hash of `data/maps/map1.json`; replaying one against a
 different map file fails at once with a message saying so. (Goldens recorded
 before maps were data carry no hash and are not checked.)
 
+## Promoting a session you already played
+
+Normal play records itself. Every launch (without `--record`, `--replay`,
+`--debug` or `--no-session`) keeps one `.rec` + `.digest` in
+`~/.local/state/chopper258/sessions/` (`$XDG_STATE_HOME` is honoured), newest 50
+kept, named after the launch time and each mission flown:
+
+```
+20261215-180030_m07-alive-60pts_m12-killed-2pts.rec
+```
+
+`alive`/`killed` is the pilot; the points are the mission score. To make one a
+golden:
+
+```bash
+make promote                        # list the latest sessions
+make promote S=last NAME=mission12  # or S=<a listed name>, or a path
+```
+
+It is copied into `tests/golden/` only if the current build replays it green.
+
+- The file is saved as each mission ends, so it doesn't matter how you quit, but
+  a mission you leave by closing the window isn't in it.
+- It holds everything since launch, because later missions inherit state from
+  earlier ones. For a short, one-mission golden, fly it first after launching.
+- It contains the `pilots.txt` you played with, pilot names included, so it
+  replays against any roster. A promoted session puts those names in the repo.
+- A session from before a content change (`data/`) is refused, like any golden.
+
+`tests/sessions.sh` (in `make test` and `make asan`) covers all this by feeding
+the normal-play path a golden's keys (`--feed FILE.rec`, works headless).
+
 ## Recording a golden
 
 Recording is interactive — you play, the harness watches.
