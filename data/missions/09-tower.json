@@ -1,0 +1,38 @@
+{
+  "id": 9,
+  "name": "MISSION  9A",
+  "verb": "destroy",
+  "advisory_difficulty": 1,
+  "offer_slot": 2,
+  "briefing": {
+    "text": "We are planning an attack on enemy territory. First the tower located 3 miles west of NorthCape Base (3 screens to the left) must be destroyed so we are sure to get by it. Your mission is to destroy the tower. Return home after mission complete.  Good Luck."
+  },
+  "setup": [
+    {"set_step": 5}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "building_dead": 9},
+      "text": [" You destroyed the tower.",
+               "Now we can initiate our",
+               "attack on the enemy terr-",
+               "itory. Good job."],
+      "score": 35, "hate": 0 },
+    { "when": {"pilot_alive": true, "building_alive": 9},
+      "text": [" You didn't do your mission!",
+               "You were supposed to destroy",
+               "the tower!  Now we can't",
+               "attack the enemy territory",
+               "because the tower is guarding",
+               "it."],
+      "score": 1, "hate": 1 },
+    { "when": {"pilot_alive": false, "building_alive": 9},
+      "text": ["   The tower wasn't destroyed.",
+               "You were killed in action. You",
+               "will be remembered."],
+      "score": 1, "hate": -1 },
+    { "when": {"pilot_alive": false, "building_dead": 9},
+      "text": [" The tower was destroyed but so",
+               "were you. You will be remembered."],
+      "score": 20, "hate": -1 }
+  ]
+}

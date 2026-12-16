@@ -1,0 +1,60 @@
+{
+  "id": 16,
+  "name": "MISSION  1B",
+  "verb": "defend",
+  "advisory_difficulty": 4,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "We've spotted an enemy transport plane flying west at 200 mph. It is located 4 miles east of Ocale Base. We've also spotted an enemy helicopter 3 miles west of Ocale Base. We suspect a dual attack. Your mission is to destroy these suspects before they destroy us. Good luck!"
+  },
+  "setup": [
+    {"clear_heli_posts": [1, 2]},
+    {"spawn": "heli", "x": -600, "y": 50, "tag": 1},
+    {"spawn": "plane", "x": 3000},
+    {"set_scene": "night", "if": {"roll": [0, 4]}}
+  ],
+  "outcomes": [
+    { "when": {"building_dead": 1},
+      "text": ["  Ocale base was destroyed.",
+               "  You have failed."],
+      "score": 2, "hate": 2 },
+    { "when": {"building_alive": 1},
+      "hate": 1 },
+    { "when": {"building_alive": 1, "entity_dead": "plane"},
+      "text": ["The enemy plane was destroyed,"],
+      "score": 65 },
+    { "when": {"building_alive": 1, "entity_dead": ["plane", "heli"]},
+      "text": ["and so was the enemy helicopter."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_dead": "plane", "not": {"entity_dead": "heli"}},
+      "text": ["but not the enemy helicopter."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_alive": "plane"},
+      "text": ["The enemy plane was not destroyed,"],
+      "score": 0 },
+    { "when": {"building_alive": 1, "entity_alive": "plane", "entity_dead": "heli"},
+      "text": ["but the enemy helicopter was."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_alive": "plane", "not": {"entity_dead": "heli"}},
+      "text": ["and neither was the enemy helicopter."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_dead": "heli"},
+      "add_score": 25 },
+    { "when": {"building_alive": 1, "pilot_alive": true, "score_gt": 25},
+      "add_score": 40 },
+    { "when": {"building_alive": 1, "pilot_alive": false},
+      "hate": -1 },
+    { "when": {"building_alive": 1, "pilot_alive": true, "not": {"score_gt": 25}},
+      "text": ["Do the mission before returning home!"],
+      "line": 2, "hate": 2 },
+    { "when": {"building_alive": 1, "pilot_alive": false},
+      "text": ["  You were killed in action."],
+      "line": 2 },
+    { "when": {"building_alive": 1, "score_eq": 130},
+      "text": ["  Good work."],
+      "line": 2, "hate": 0 }
+  ],
+  "office": {
+    "base_lost": [" They believe the enemy plane", " bombed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

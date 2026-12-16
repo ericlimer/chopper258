@@ -32,6 +32,7 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --data DIR                      # read content from DIR instead of <exe>/../data
 ./bin/chopper258 --fog                           # play with the (presentation-only) fog layer on
 ./bin/chopper258 --entity-selftest               # entity system checks + digest (tests/entities.expected)
+./bin/chopper258 --mission-selftest              # every mission's data vs the deleted C (tests/missions.expected)
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced, no recording)
@@ -156,3 +157,19 @@ Things that are non-obvious and already bit us once:
     16x12 px, so a lone heli is untouched) one clips another and each death blast (~40 px)
     takes the next. Their shells also down each other: `BomCrash` never asked whose bomb it
     was. That is the original's rule, kept; `tests/entities.expected` pins what it does.
+18. **Missions are data, proven against the code they replaced.** The goldens fly 3 of 20
+    missions, so `tests/legacy/missions_legacy.h` keeps the deleted mission C *verbatim* and
+    `--mission-selftest` runs both on the same state: setup for every d10 roll, the pick table,
+    400k end states through the outcome rules (score, hate, status, every text line), the
+    triggers. The bot goldens (`bot-mNN-*`) were recorded on a pre-change build and replay green
+    on this one. Traps found on the way:
+    - **Outcome rules all apply, in order** -- not first-match. The original if-chains overlapped
+      (mission 16 builds its debrief up rule by rule) and `General()`'s `mis >= 4 || mis <= 13` is
+      always true, so every mission gets the "chair" verdict when the base is lost.
+    - **A clock read is digest state.** `elapsed_lt` calls `CalcTime()`, which sets `CalcDif`
+      (hashed). Conditions stop at the first false atom, so put the clock last, as the original
+      only read it where it did.
+    - **`delay()` takes a `uint16_t`.** A test that "waits 120 s" with one call waits 54.
+    - **Retiring `level` changed the recordings, not the trails.** The WIMP/AVERAGE/COMMANDO prompt is
+      gone, so mission1/3/8.rec lost that one `rk` line (ordinals renumbered); their digests are
+      byte-identical. `tests/selfcheck.sh` names a fixed `rk` ordinal -- it moved from 9 to 8.

@@ -1,0 +1,37 @@
+{
+  "id": 4,
+  "name": "MISSION  4A",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 1,
+  "briefing": {
+    "text": "Kuremee-Gabaree-Ushaad has been sighted at the Enemy Intelligence Building located 4 miles(4 screens) east of Ocale Base. Kuremee is a known terrorist and must be killed. Your mission is to destroy the E. I. Building located 4 miles east of Ocale Base (our base).\nNote - Enemy boundaries are 2 miles east of Ocale Base. Good Luck."
+  },
+  "setup": [
+    {"set_scene": "night", "if": {"roll": [0, 5]}}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "building_dead": 3},
+      "text": [" You destroyed the E. I. building.",
+               "Kuremee has been killed. Good job.",
+               "The General would like to congratulate",
+               "you."],
+      "score": 60, "hate": 0 },
+    { "when": {"building_alive": 3, "pilot_alive": true},
+      "text": ["   The Kuremee was not killed!",
+               "Next time do your mission before",
+               "returning home! The General wants",
+               "to see you in his office! Now!"],
+      "score": 1, "hate": 2 },
+    { "when": {"building_dead": 3, "pilot_alive": false},
+      "text": ["   The E. I. Building was destroyed.",
+               "Kuremee was creamed, but so were you.",
+               "You will be remembered."],
+      "score": 45, "hate": -1 },
+    { "when": {"building_alive": 3, "pilot_alive": false},
+      "text": ["The E.I. Building was not destroyed,",
+               "and you were tragically killed in",
+               "action. You will be remembered."],
+      "score": 2, "hate": -1 }
+  ]
+}

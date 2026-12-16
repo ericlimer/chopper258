@@ -1,0 +1,48 @@
+{
+  "id": 1,
+  "name": "MISSION  1A",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "A large attack is planned against enemy territory. An enemy helicopter \"P-77\" is currently guarding the west side of the enemy territory. Your mission is to destroy the \"P-77\" located 2 miles (2 screens) east of Ocale Base, then return to Ocale Base to confirm the kill. You have 1 minute."
+  },
+  "setup": [
+    {"clear_heli_posts": [2]}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "elapsed_le": 60, "entity_dead": "heli"},
+      "text": [" You destroyed the \"P-77\" helicopter",
+               "in less than 1 minute. Good job!",
+               "The General would like to congratulate",
+               "you."],
+      "score": 75, "hate": 0 },
+    { "when": {"pilot_alive": true, "not": {"elapsed_le": 60}, "entity_dead": "heli"},
+      "text": [" You destroyed the \"P-77\" helicopter.",
+               "But not in 1 minute! Our forces were",
+               "massively delayed! The General wants ",
+               "to see you in his office!"],
+      "score": 45, "hate": 1 },
+    { "when": {"entity_alive": "heli", "pilot_alive": true},
+      "text": ["   The \"P-77\" helicopter was not",
+               "destroyed! Next time do your mission",
+               "before returning home! The General",
+               "wants to see you in his office!"],
+      "score": 0, "hate": 2 },
+    { "when": {"entity_alive": "heli", "pilot_alive": false},
+      "text": ["   The \"P-77\" helicopter was not",
+               "destroyed and you were tragically",
+               "kill in action. You will be",
+               {"y": 69, "text": "remembered."}],
+      "score_is_screen": true, "hate": -1 },
+    { "when": {"entity_dead": "heli", "pilot_alive": false},
+      "text": [" The \"P-77\" helicopter was destroyed",
+               "but you were tragically killed in",
+               "action. You will be remembered."],
+      "score": 40, "hate": -1 }
+  ],
+  "office": {
+    "base_lost_first": true,
+    "base_lost": [" They believe the enemy heli-", " copter destroyed the base. Your", " name is cleared."]
+  }
+}

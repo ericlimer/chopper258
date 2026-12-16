@@ -52,6 +52,126 @@ no C. A new behaviour is one AI function plus one `ai_registry` row.
 The entity files are replay input, like the map: a recording stores a hash of
 both, and replaying it against edited content fails up front.
 
+## `missions/<nn>-<slug>.json` — what a sortie is
+
+One file per mission. Adding a mission is adding a file: SELECT MISSION offers
+it, the briefing wraps itself, and nothing in C changes. Mission 8, the capsule:
+
+```json
+{
+  "id": 8,
+  "name": "MISSION  8A",
+  "verb": "retrieve",
+  "advisory_difficulty": 3,
+  "offer_slot": 2,
+  "briefing": { "text": "Thirty minutes ago a transport helicopter was shot down. ...", "bottom": 165 },
+  "setup": [ {"set_scene": "night", "if": {"roll": [0, 6]}} ],
+  "triggers": [
+    { "on": "tick", "when": {"screen": 11, "ejected": true, "man_in_rect": [49, 170, 54, 32767], "step": 0},
+      "then": [ {"draw": [50, 174, 51, 174, 0]}, {"set_step": 1}, {"message": "Capsule Retrieved.       "} ] }
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "step": 1, "screen": 15},
+      "text": [" You picked up the top secret", "capsule and returned it to", "NorthCape Base. The General", "is very pleased."],
+      "score": 130, "hate": 0 }
+  ]
+}
+```
+
+The loader is strict: an unknown key anywhere, a bad type, or a value out of
+range refuses the whole game at startup, naming the file and the key.
+
+**The mission**
+
+- **`id`**: 1-999, unique. The roster's mission counter and the sim digest
+  use it; 1-20 are the original twenty.
+- **`name`**: the briefing title (" :" is added).
+- **`verb`**: what kind of job it is. One of `destroy`, `intercept`,
+  `retrieve`, `rescue`, `push`, `escort`, `defend`, `recon`, `supply`,
+  `search_and_destroy`, `asset_pickup`, `base_recapture` (VISION §3). Today it
+  is a label; Phase 5 part B makes verbs templates that pick their own screens.
+- **`advisory_difficulty`** (1-4) and **`offer_slot`**: which SELECT MISSION
+  choice offers it, and where in that choice's list. The choice's missions are
+  ordered by slot and a d*N* from `rng_world` picks one (N = how many it
+  offers), so the original twenty, five per choice in slots 0-4, pick exactly
+  as they always did. No two missions may share a choice and slot, and every
+  choice must offer at least one mission.
+- **`briefing`**: `text` (one paragraph; `\n` starts a new line), wrapped by
+  the text engine into the box at x 65, y 35, 205 px wide. `bottom` (default
+  150) is the box's lower edge; the "press space" prompt sits 15 px above it.
+  `tests/missions.expected` lists how many lines each briefing needs and has.
+- **`loadout`** (optional): `ammo` (bombs at take-off), `rearm` (after a safe
+  landing), `eject_recovery` (when the chopper is replaced after you ejected),
+  `pickup` (when the autopilot picks you up). Defaults 150 / 150 / 50 / 40,
+  which is what the retired WIMP difficulty gave.
+- **`fire_cadence`** (optional, 0-3, default 1): extra enemy shots per second
+  (was the hidden `lvl`).
+- **`helis_strafe_base`**, **`keeps_curreheli`** (optional, false): two
+  behaviours mission 3 always had. Its helicopters shoot at Ocale Base too, and
+  the mission after it keeps its `curreheli`.
+
+**Conditions** (`when`, and `if` on an effect) are objects; every key must
+hold, tested in file order, stopping at the first that fails:
+
+| key | holds when |
+|---|---|
+| `screen`: n | the chopper (or pilot) is on screen n |
+| `step`: n | the mission's progress counter is n (effects set it) |
+| `ejected`: bool | the pilot is out of the chopper |
+| `man_in_rect` / `heli_in_rect`: [x1,y1,x2,y2] | pilot / chopper strictly inside |
+| `elapsed_lt` / `elapsed_le`: s | the mission clock, in seconds (virtual, so replays agree) |
+| `roll`: [lo,hi] | *setup only*: the mission's d10 is in lo..hi-1 |
+| `pilot_alive`: bool | |
+| `entity_dead` / `entity_alive`: name or [names] | `heli:N` (the helicopter tagged N; `heli` is `heli:1`), `tank`, `plane`, `cruise` |
+| `building_dead` / `building_alive`: n | building slot n (1-12) |
+| `buildings_dead`: {"of": [n...], "between": [lo,hi]} | how many of those are down |
+| `base_hit`: bool | the cruise missile hit Ocale Base |
+| `score_gt` / `score_eq`: n | *outcomes only*: the score so far |
+| `rank_in`: [ranks] | *outcomes only*: the pilot's rank |
+| `cruise_near_chopper`: d | the cruise missile is within d px of the chopper |
+| `cruise_world_x_lt`: n | the cruise missile is west of n, measured from Ocale's screen |
+| `any`: [conds] / `not`: cond | |
+
+Reading the clock (`elapsed_*`) samples it, which the sim digest sees, so put
+it last in a condition: the earlier keys guard it.
+
+**Effects** (`setup`, a trigger's `then`) run in order; each may carry an
+`if` condition:
+
+| effect | does |
+|---|---|
+| `{"set_step": n}` | |
+| `{"message": "text", "delay": ms}` | status line, top left; optional pause |
+| `{"draw": [x1,y1,x2,y2,ink]}` | one line, ink 0-3. It is terrain (fact 1). |
+| `{"set_scene": "night"}` | night or day |
+| `{"spawn": "heli", "x":, "y":, "xv":, "yv":, "tag":}` | *setup only*: the hunting heli (also `cruise`, `plane`) |
+| `{"clear_heli_posts": [n...]}` | those guard helis never take off |
+| `{"flash": true}` | the nuclear flash |
+
+**`setup`** runs once as the mission starts, after the d10 is rolled.
+
+**`triggers`**: `{"on": event, "when": cond, "then": [effects]}`. Events:
+`tick` (every game tick, after the enemies move), `screen_drawn` (on
+arriving at a screen, after its terrain and buildings), `rearm` (a safe pad
+landing; the trigger must name a `screen`, and on that pad it replaces the
+"Are you returning?" prompt), `cruise_destroyed`.
+
+**`outcomes`**: the debrief. A list of rules `{when, text, score, add_score,
+hate, line, pilot_status, score_is_screen}`; **every** rule whose `when`
+holds applies, in file order (the originals built scores up rule by rule).
+`text` is lines drawn from y 35 + 8 × `line` (default 0), or `{"y", "text"}`
+for an exact row. `score` sets, `add_score` adds; `hate` (-3..2) is how the
+General takes it (2 = his office, -1 = a funeral). `pilot_status` sets the
+roster status (`"C"` = contaminated). If no rule holds the score is 0 and the
+General is not pleased. The base being gone overrides all of this.
+
+**`office`** (optional): what Washington blames when the base was lost.
+`base_lost`: lines from y 59; `base_lost_first`: drawn before the standard
+verdict instead of after it.
+
+The mission files are replay input: a recording stores their hash, and
+replaying it against edited missions fails up front.
+
 ## `maps/map1.json` — the strip
 
 ```json
@@ -150,6 +270,14 @@ Things that will bite you:
 ```bash
 make test
 ```
+
+`tests/missions.sh` runs every mission against a verbatim copy of the C it
+replaced (`tests/legacy/missions_legacy.h`) and against
+`tests/missions.expected`, loads one extra mission file, and checks that broken
+mission content is refused. After a deliberate content change regenerate it
+(`./bin/chopper258 --mission-selftest > tests/missions.expected`): the checks
+against the old code still have to pass for missions 1-20, so changing what
+one of them *does* means changing the oracle too, on purpose, in its own commit.
 
 `tests/entities.sh` runs the entity selftest (the flak gun on screen 12, three
 helicopters at once, the pool, the arbiter) against `tests/entities.expected`,

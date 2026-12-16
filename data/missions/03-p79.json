@@ -1,0 +1,45 @@
+{
+  "id": 3,
+  "name": "MISSION  3A",
+  "verb": "intercept",
+  "advisory_difficulty": 1,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "A \"P-79\" helicopter has been sighted on radar. It's currently 5 miles east of Ocale Base (our base) going 60 to 70 MPH west in our direction. Fire upon sight of aircraft. We are very confident that his intentions are negative. Then return home to Ocale Base.\nWARNING - the \"P-79\" has double firepower."
+  },
+  "helis_strafe_base": true,
+  "keeps_curreheli": true,
+  "setup": [
+    {"clear_heli_posts": [1, 2]},
+    {"spawn": "heli", "x": 1500, "y": 50, "tag": 1}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "entity_dead": "heli"},
+      "text": [" You destroyed the \"P-79\" helicopter.",
+               "Good job!  You are ready for more.",
+               "The General would like to congratulate",
+               "you."],
+      "score": 50, "hate": 0 },
+    { "when": {"entity_alive": "heli", "pilot_alive": true},
+      "text": ["   The \"P-79\" helicopter was not",
+               "destroyed! Next time do your mission",
+               "before returning home! The General",
+               "wants to see you in his office!"],
+      "score": 1, "hate": 2 },
+    { "when": {"entity_alive": "heli", "pilot_alive": false},
+      "text": ["   The \"P-79\" helicopter was not",
+               "destroyed and you were tragically",
+               "killed in action. You will be",
+               "remembered."],
+      "score": 2, "hate": -1 },
+    { "when": {"entity_dead": "heli", "pilot_alive": false},
+      "text": [" The \"P-79\" helicopter was destroyed",
+               "but you were tragically killed in",
+               "action. You will be remembered."],
+      "score": 35, "hate": -1 }
+  ],
+  "office": {
+    "base_lost_first": true,
+    "base_lost": [" They believe the enemy heli-", " copter destroyed the base. Your", " name is cleared."]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "id": 13,
+  "name": "MISSION  13A",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 3,
+  "briefing": {
+    "text": "Countless aircraft of ours have been shot down by an X-10 tank. We are fed up with it. Your mission is to destroy the X-10 tank located 4 miles west of NorthCape Base. Return home when mission complete.\nGood luck!"
+  },
+  "setup": [
+    {"set_step": 5}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "entity_dead": "tank"},
+      "text": [" You destroyed the enemy tank and",
+               "returned home alive. Good Job! The",
+               "General would like to congratulate",
+               "you."],
+      "score": 65, "hate": 0 },
+    { "when": {"entity_alive": "tank", "pilot_alive": true},
+      "text": ["   The Tank wasn't destroyed!",
+               "Next time do your mission before",
+               "returning home! I guess we'll have",
+               "to get REAL pilot to do the job."],
+      "score": 0, "hate": 2 },
+    { "when": {"entity_dead": "tank", "pilot_alive": false},
+      "text": ["   The tank was destroyed, but so",
+               "were you.  You will be remembered."],
+      "score": 30, "hate": -1 },
+    { "when": {"entity_alive": "tank", "pilot_alive": false},
+      "text": [" The tank was not destroyed,",
+               "and you were tragically killed in",
+               "action."],
+      "score": 1, "hate": -1 }
+  ]
+}

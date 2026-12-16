@@ -482,27 +482,11 @@ void Roster(int16_t *pilnum, struct pilottype *pil)
    pstrcpy(pil->status, "alive");
 }
 
-void SelectDifficulty(char *level)
-{
+// ( Phase 5: SelectDifficulty() -- WIMP / AVERAGE / COMMANDO -- is retired with
+//   `level` (F-1). What it chose now comes with the mission: its loadout and
+//   its enemy fire cadence (data/missions/). )
 
-    do {
-        setgraphmode (2);
-        cleardevice();
-        setcolor (2);
-        settextstyle(2,0,6);
-        setbkcolor (8);
-        gotoxy(1,8);
-        outtextxy (50,70," Select Game Difficulty:");
-        outtextxy (50,85,"  1) WIMP (150 bombs)");
-        outtextxy (50,100,"  2) AVERAGE (75 bombs)");
-        outtextxy (50,115,"  3) COMMANDO (50 bombs)");
-        *level = readkey();
-        if (*level == 27) Shutdown();
-    } while (!(in(*level,'1','3')));
-
-}
-
-void TitleScreen(char *level, int16_t *pilnum, struct pilottype *pil, bool *isfree)
+void TitleScreen(int16_t *pilnum, struct pilottype *pil, bool *isfree)
 {
     if (firstgo != 13) {
         do {
@@ -562,16 +546,20 @@ void TitleScreen(char *level, int16_t *pilnum, struct pilottype *pil, bool *isfr
     if (*isfree == false)
     {
         Roster(pilnum, pil);
-        SelectDifficulty(level);
     }
 }
 
-void Mission(const char** scene, int16_t *mis)
+// ( Phase 5: the missions a choice offers are data (data/missions/,
+//   "advisory_difficulty" and "offer_slot"). The d5 that picks one is still
+//   the run's first rng_world draw; it is a dN now, N being how many missions
+//   the choice offers -- five each, for the original twenty. )
+void ChooseMission(const char** scene, int16_t *mis)
 {
     char dif;
-    int16_t myrand;
+    int16_t myrand, offered;
 
-    myrand = world_random(5);
+    setgraphmode (2);      // ( SelectDifficulty() used to leave this mode set )
+    gotoxy (1,8);
     setbkcolor(8);
     cleardevice();
     setcolor (2);
@@ -585,72 +573,15 @@ void Mission(const char** scene, int16_t *mis)
 
     do {
         dif = readkey();
-    } while (!in(dif, '1', '4'));
+        offered = in(dif, '1', '4') ? (int16_t) mission_bucket_size(world_missions, dif - '0') : 0;
+    } while (offered == 0);
+
+    myrand = (int16_t) world_random((uint16_t) offered);
+    cur_mission = mission_in_bucket(world_missions, dif - '0', myrand);
+    *mis = (int16_t) cur_mission->id;
 
     MissionSetUp();  // { draw box on screen }
-
-    if (dif == '1') {
-
-        switch (myrand) {
-            case 0: *mis = 3; break;
-            case 1: *mis = 12; break;
-            case 2: *mis = 9; break;
-            case 3: *mis = 10; break;
-            case 4: *mis = 7; break;
-        }
-    }
-    else if (dif == '2') {
-        switch (myrand) {
-            case 0: *mis = 1; break;
-            case 1: *mis = 4; break;
-            case 2: *mis = 5; break;
-            case 3: *mis = 13; break;
-            case 4: *mis = 14; break;
-        }
-    }
-    else if (dif == '3') {
-        switch (myrand) {
-            case 0: *mis = 2; break;
-            case 1: *mis = 6; break;
-            case 2: *mis = 8; break;
-            case 3: *mis = 11; break;
-            case 4: *mis = 15; break;
-        }
-    }
-    else if (dif == '4') {
-        switch (myrand) {
-            case 0: *mis = 16; break;
-            case 1: *mis = 17; break;
-            case 2: *mis = 18; break;
-            case 3: *mis = 19; break;
-            case 4: *mis = 20; break;
-        }
-    }
-
-    switch (*mis) {
-        case 1: Mission1(); break;
-        case 2: Mission2(); break;
-        case 3: Mission3(); break;
-        case 4: Mission4(); break;
-        case 5: Mission5(); break;
-        case 6: Mission6(); break;
-        case 7: Mission7(); break;
-        case 8: Mission8(); break;
-        case 9: Mission9(); break;
-        case 10: Mission10(); break;
-        case 11: Mission11(); break;
-        case 12: Mission12(); break;
-        case 13: Mission13(); break;
-        case 14: Mission14(); break;
-        case 15: Mission15(); break;
-        case 16: Mission16(); break;
-        case 17: Mission17(); break;
-        case 18: Mission18(); break;
-        case 19: Mission19(); break;
-        case 20: Mission20(); break;
-    }
-
-    Wait(115,135);
+    Wait(115, MissionBriefing(cur_mission));
     setgraphmode(0);
 }
 

@@ -1,0 +1,44 @@
+{
+  "id": 17,
+  "name": "MISSION  2B",
+  "verb": "intercept",
+  "advisory_difficulty": 4,
+  "offer_slot": 1,
+  "briefing": {
+    "text": "We've spotted an enemy cruise missile on our radar. It's headed for Ocale base. It's located 6 miles east of Ocale Base going 250 MPH west. You are at NorthCape Base. Fly west until you catch up with the cruise missile and destroy it. Return home when mission complete."
+  },
+  "setup": [
+    {"set_scene": "night", "if": {"roll": [0, 4]}},
+    {"spawn": "cruise", "x": -1700, "y": 50, "xv": -4, "yv": -1},
+    {"set_step": 5}
+  ],
+  "outcomes": [
+    { "when": {"building_dead": 1},
+      "text": ["  Ocale base was destroyed.",
+               "  You have failed."],
+      "score": 2, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise"},
+      "text": [" You destroyed the cruise missile"],
+      "score": 150, "hate": 0 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": true},
+      "text": [" and returned safely. Good Job."],
+      "line": 1 },
+    { "when": {"building_alive": 1, "entity_dead": "cruise", "pilot_alive": false},
+      "text": [" but were killed in action."],
+      "line": 1, "score": 40, "hate": -1 },
+    { "when": {"building_alive": 1, "entity_alive": "cruise", "pilot_alive": true},
+      "text": [" You didn't finish your mission!!",
+               " You were supposed to destroy the",
+               " cruise missile, it will be here",
+               " any time now."],
+      "score": 0, "hate": 2 },
+    { "when": {"building_alive": 1, "entity_alive": "cruise", "pilot_alive": false},
+      "text": [" You didn't destroy the cruise",
+               "missile and were killed. You will",
+               "be remembered."],
+      "score": 2, "hate": -1 }
+  ],
+  "office": {
+    "base_lost": [" They believe the enemy plane", " bombed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

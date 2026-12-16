@@ -1,0 +1,37 @@
+{
+  "id": 2,
+  "name": "MISSION  2A",
+  "verb": "intercept",
+  "advisory_difficulty": 3,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "A cruise missile has been spotted on our radar. It's headed for our base (Ocale Base). It's located 10 miles east going 250 MPH west. It must be destroyed before it reaches our base. Return home after mission complete."
+  },
+  "setup": [
+    {"set_scene": "night", "if": {"roll": [0, 4]}},
+    {"spawn": "cruise", "x": 3200, "y": 50, "xv": -4, "yv": -1}
+  ],
+  "outcomes": [
+    { "when": {"any": [{"building_dead": 1}, {"pilot_alive": false}, {"entity_alive": "cruise"}, {"base_hit": true}]},
+      "text": [" You failed in completing your",
+               "mission."],
+      "score": 2, "hate": 2 },
+    { "when": {"entity_alive": "cruise"},
+      "text": ["The missile wasn't destroyed."],
+      "line": 2 },
+    { "when": {"entity_dead": "cruise", "pilot_alive": false},
+      "text": ["You & the missile were destroyed."],
+      "line": 2 },
+    { "when": {"building_dead": 1},
+      "hate": -2 },
+    { "when": {"pilot_alive": false},
+      "hate": -3 },
+    { "when": {"not": {"any": [{"building_dead": 1}, {"pilot_alive": false}, {"entity_alive": "cruise"}, {"base_hit": true}]}},
+      "text": [" You destroyed the cruise missile",
+               "and returned safely. Good Job."],
+      "score": 100, "hate": 0 }
+  ],
+  "office": {
+    "base_lost": [" They believe the cruise missile", " destroyed the base. Your name is", " cleared. Washington is disapointed", " in your performance."]
+  }
+}

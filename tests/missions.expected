@@ -1,0 +1,32 @@
+mission  3  choice 1 slot 0  MISSION  3A    intercept          briefing 10/12 lines  2 setup, 0 triggers, 4 outcome rules
+mission 12  choice 1 slot 1  MISSION  12A   destroy            briefing  9/12 lines  1 setup, 0 triggers, 4 outcome rules
+mission  9  choice 1 slot 2  MISSION  9A    destroy            briefing  8/12 lines  1 setup, 0 triggers, 4 outcome rules
+mission 10  choice 1 slot 3  MISSION  10A   destroy            briefing  8/12 lines  1 setup, 0 triggers, 4 outcome rules
+mission  7  choice 1 slot 4  MISSION  7A    supply             briefing  6/12 lines  1 setup, 0 triggers, 3 outcome rules
+mission  1  choice 2 slot 0  MISSION  1A    destroy            briefing  9/12 lines  1 setup, 0 triggers, 5 outcome rules
+mission  4  choice 2 slot 1  MISSION  4A    destroy            briefing 11/12 lines  1 setup, 0 triggers, 4 outcome rules
+mission  5  choice 2 slot 2  MISSION  5A    destroy            briefing  8/12 lines  0 setup, 0 triggers, 4 outcome rules
+mission 13  choice 2 slot 3  MISSION  13A   destroy            briefing  7/12 lines  1 setup, 0 triggers, 4 outcome rules
+mission 14  choice 2 slot 4  MISSION  14A   intercept          briefing  8/12 lines  2 setup, 0 triggers, 5 outcome rules
+mission  2  choice 3 slot 0  MISSION  2A    intercept          briefing  7/12 lines  2 setup, 0 triggers, 6 outcome rules
+mission  6  choice 3 slot 1  MISSION  6A    supply             briefing  6/12 lines  1 setup, 1 triggers, 5 outcome rules
+mission  8  choice 3 slot 2  MISSION  8A    retrieve           briefing 13/13 lines  1 setup, 3 triggers, 6 outcome rules
+mission 11  choice 3 slot 3  MISSION  11A   search_and_destroy briefing  7/12 lines  1 setup, 0 triggers, 8 outcome rules
+mission 15  choice 3 slot 4  MISSION  15A   intercept          briefing  8/12 lines  3 setup, 0 triggers, 6 outcome rules
+mission 16  choice 4 slot 0  MISSION  1B    defend             briefing  9/12 lines  4 setup, 0 triggers, 14 outcome rules
+mission 17  choice 4 slot 1  MISSION  2B    intercept          briefing  8/12 lines  3 setup, 0 triggers, 6 outcome rules
+mission 18  choice 4 slot 2  MISSION  3B    intercept          briefing 10/12 lines  1 setup, 1 triggers, 9 outcome rules
+mission 19  choice 4 slot 3  MISSION  4B    intercept          briefing  9/12 lines  2 setup, 0 triggers, 8 outcome rules
+mission 20  choice 4 slot 4  MISSION  5B    defend             briefing  8/12 lines  5 setup, 0 triggers, 14 outcome rules
+choice 1 offers 5 missions
+choice 2 offers 5 missions
+choice 3 offers 5 missions
+choice 4 offers 5 missions
+ok   setup: 20 missions x 10 rolls match MissionSet() (200 states)
+ok   selection: 4 choices x 5 rolls; strafing, curreheli quirk and loadout for missions 1-20
+ok   outcomes: 400000 end states x 20 missions match MissionResults() (score, hate, status, text)
+ok   office: the General's base-lost scene for missions 1-20
+ok   capsule: 60000 tick + arrival states x 20 missions match Main()/Doscreen()
+ok   rearm: the prompt on screens -1..19 x 20 missions; mission 6's transfer around 120 s
+ok   cruise crash: 60000 states x 20 missions match CruiseCrash()
+ok   520788 checks, 0 failed

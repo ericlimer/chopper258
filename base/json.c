@@ -138,6 +138,16 @@ bool json_long(const Json *j, int node, long *out)
     return true;
 }
 
+bool json_bool(const Json *j, int node, bool *out)
+{
+    if (!valid(j, node) || j->tok[node].type != JSMN_PRIMITIVE) return false;
+    const jsmntok_t *t = &j->tok[node];
+    size_t L = (size_t) (t->end - t->start);
+    if (L == 4 && memcmp(j->src + t->start, "true", 4) == 0)  { *out = true;  return true; }
+    if (L == 5 && memcmp(j->src + t->start, "false", 5) == 0) { *out = false; return true; }
+    return false;
+}
+
 char *json_strdup(const Json *j, int node)
 {
     if (json_kind(j, node) != JSON_STRING) return NULL;

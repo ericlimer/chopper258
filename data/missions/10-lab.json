@@ -1,0 +1,36 @@
+{
+  "id": 10,
+  "name": "MISSION  10A",
+  "verb": "destroy",
+  "advisory_difficulty": 1,
+  "offer_slot": 3,
+  "briefing": {
+    "text": "We received top secret information on a special weapon being developed at an enemy lab. The lab must be destroyed. Your mission is to destroy the lab located 4 miles west of NorthCape Base (4 screens to the left). Return home after mission complete. Good luck."
+  },
+  "setup": [
+    {"set_step": 5}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "building_dead": 8},
+      "text": [" You destroyed the lab.",
+               "No more worry of that",
+               "weapon now.  Good job."],
+      "score": 40, "hate": 0 },
+    { "when": {"pilot_alive": true, "building_alive": 8},
+      "text": [" You didn't do your mission!",
+               "You were supposed to destroy",
+               "the lab!  They might you the",
+               "the weapon on us now!  Hope-",
+               "fully you."],
+      "score": 1, "hate": 1 },
+    { "when": {"pilot_alive": false, "building_alive": 8},
+      "text": ["   The lab wasn't destroyed.",
+               "You were killed in action. You",
+               "will be remembered."],
+      "score": 1, "hate": -1 },
+    { "when": {"pilot_alive": false, "building_dead": 8},
+      "text": [" The lab was destroyed but so",
+               "were you. You will be remembered."],
+      "score": 25, "hate": -1 }
+  ]
+}
