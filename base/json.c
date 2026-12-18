@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <ctype.h>
+#include <math.h>
 
 struct Json {
     const char *src;
@@ -138,6 +140,22 @@ bool json_long(const Json *j, int node, long *out)
     return true;
 }
 
+bool json_double(const Json *j, int node, double *out)
+{
+    if (json_kind(j, node) != JSON_NUMBER) return false;
+    const jsmntok_t *t = &j->tok[node];
+    char buf[64];
+    size_t L = (size_t) (t->end - t->start);
+    if (L == 0 || L >= sizeof buf) return false;
+    memcpy(buf, j->src + t->start, L);
+    buf[L] = 0;
+    char *end;
+    double v = strtod(buf, &end);
+    if (*end || !isfinite(v)) return false;
+    *out = v;
+    return true;
+}
+
 bool json_bool(const Json *j, int node, bool *out)
 {
     if (!valid(j, node) || j->tok[node].type != JSMN_PRIMITIVE) return false;
@@ -166,7 +184,19 @@ char *json_strdup(const Json *j, int node)
             case 'b': c = '\b'; break;
             case 'f': c = '\f'; break;
             case '"': case '\\': case '/': break;
-            default: free(out); return NULL;  // \u and anything unknown
+            case 'u': {
+                // \u00XX only: one byte. Campaign saves (game/campaign.c) write
+                // a pilot name's non-ASCII key codes this way.
+                unsigned v = 0;
+                if (e - s < 4 || s[0] != '0' || s[1] != '0' || sscanf(s + 2, "%2x", &v) != 1 ||
+                    !isxdigit((unsigned char) s[2]) || !isxdigit((unsigned char) s[3]) || v == 0) {
+                    free(out); return NULL;
+                }
+                s += 4;
+                c = (char) v;
+                break;
+            }
+            default: free(out); return NULL;  // anything unknown
             }
         }
         *o++ = c;
