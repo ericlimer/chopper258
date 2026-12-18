@@ -61,8 +61,12 @@ It is copied into `tests/golden/` only if the current build replays it green.
   a mission you leave by closing the window isn't in it.
 - It holds everything since launch, because later missions inherit state from
   earlier ones. For a short, one-mission golden, fly it first after launching.
-- It contains the `pilots.txt` you played with, pilot names included, so it
-  replays against any roster. A promoted session puts those names in the repo.
+- It contains every save file the game read (the campaign slots, and an old
+  `pilots.txt` the first time one is imported), pilot names included, so it
+  replays against any saves. A promoted session puts those names in the repo.
+- Since Phase 6 a session starts at the CAMPAIGNS screen and its `.rec` says so
+  (a `campaigns` line); its replay takes the same path. A session recorded
+  before that has no CAMPAIGNS keypress and won't promote.
 - A session from before a content change (`data/`) is refused, like any golden.
 
 `tests/sessions.sh` (in `make test` and `make asan`) covers all this by feeding

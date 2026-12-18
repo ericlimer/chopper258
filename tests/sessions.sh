@@ -3,6 +3,8 @@
 # Session recordings (#19): normal play keeps a recording that `make promote`
 # can turn into a golden. Drives the real normal-play path headless by feeding
 # it a golden's keys (--feed), with a throwaway roster and sessions folder.
+# Since Phase 6 the roster lives in a campaign save: the first run imports the
+# test's pilots.txt as campaign 1, and the feed picks it at the CAMPAIGNS screen.
 #
 set -u
 
@@ -10,8 +12,9 @@ BIN="$(realpath "${BIN:-./bin/chopper258}")"
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export XDG_STATE_HOME="$tmp/state"
+export XDG_STATE_HOME="$tmp/state" XDG_DATA_HOME="$tmp/data"
 sessions="$tmp/state/chopper258/sessions"
+save="$tmp/data/chopper258/campaigns/campaign1.json"
 checks=0
 
 fail() { echo "FAIL sessions: $*"; [ -f "$tmp/log" ] && sed 's/^/    /' "$tmp/log"; exit 1; }
@@ -22,15 +25,19 @@ count() { find "$sessions" -name "$1" 2>/dev/null | wc -l | tr -d ' '; }
 
 # A roster whose slot 1 can fly. In the built-in one slot 1 is retired, so a
 # replay that ignored the recorded roster would never leave the roster screen.
+# No campaigns yet, so the next run imports it.
 roster() {
+    rm -rf "$tmp/data"
     printf '%s\n' 'Session+Test 4 100 0.00 alive Private' 'Two 1 1 0.00 dead Private' \
         'Three 2 50 0.00 alive Private' 'Four 1 1 0.00 dead Private' \
         'Five 1 1 0.00 dead Private' 'Six 1 1 0.00 dead Private' >"$tmp/pilots.txt"
+    cp "$tmp/pilots.txt" "$tmp/pilots.orig"
 }
 mkdir "$tmp/golden"
 
 # mission1's keys N times over, each starting where the last one's final Esc was
-# (from the second time on there is no title screen, so no "s" to press). They
+# (from the second time on there is no title screen, so no "s" to press; the
+# first time, ENTER at the CAMPAIGNS screen follows it). They
 # pick roster slot 1, then slot 3 ("1", "1" or "3", "3" for the golden's down,
 # down): slot 1 is dead by then. Long gaps between keys are idling at the roster,
 # which changes nothing but the test's running time, so they are cut short.
@@ -46,8 +53,10 @@ keys() {
             for (t = 0; t < times; t++) {
                 end = (t == times - 1)
                 for (i = 1; i <= nk - !end; i++) printf "kp_true %d\n", t * at + kp[i]
-                for (i = 1 + (t > 0); i <= nr - !end; i++)
+                for (i = 1 + (t > 0); i <= nr - !end; i++) {
                     printf "rk %d %d\n", n++, (i == 3 || i == 5) ? (t ? 51 : 49) : rk[i]
+                    if (t == 0 && i == 1) printf "rk %d 13\n", n++
+                }
             }
             printf "kp_calls %d\n", times * at + 1
         }' "$here/golden/mission1.rec"
@@ -63,15 +72,17 @@ one="$(cd "$sessions" 2>/dev/null && ls ./*_m01-killed-*pts.rec 2>/dev/null)"
 [ "$(count '*')" = 3 ] || fail "stray files: $(ls -A "$sessions")"   # folder, .rec, .digest
 cmp -s "$sessions/${one%.rec}.digest" "$here/golden/mission1.digest" \
     || fail "the session's digest differs from the golden it was fed"
-grep -q '^Session+Test 5 .* dead ' "$tmp/pilots.txt" || fail "normal play didn't save the real roster"
+grep -q '"name": "Session Test", "rank": "Private", "status": "dead", "missions": 5,' "$save" \
+    || fail "normal play didn't save the campaign's roster"
+cmp -s "$tmp/pilots.txt" "$tmp/pilots.orig" || fail "pilots.txt was written: it's imported, then left alone"
 ok
 
-# 2. It promotes, whatever pilots.txt says by now, and replaying leaves that alone.
-cp "$tmp/pilots.txt" "$tmp/before"
+# 2. It promotes, whatever the save says by now, and replaying leaves it alone.
+cp "$save" "$tmp/before"
 promote last kept || fail "a good session was refused"
 [ -f "$tmp/golden/kept.rec" ] && [ -f "$tmp/golden/kept.digest" ] || fail "nothing promoted"
 play --replay "$tmp/golden/kept.rec" || fail "the promoted golden doesn't replay"
-cmp -s "$tmp/before" "$tmp/pilots.txt" || fail "a replay wrote pilots.txt"
+cmp -s "$tmp/before" "$save" || fail "a replay wrote the campaign save"
 ok
 
 # 3. Refused: a taken name, a session that diverges, one without its roster.
@@ -118,7 +129,8 @@ touch "$tmp/state"
 roster
 play --feed "$tmp/one.rec" || fail "play without a usable folder exited non-zero"
 grep -q 'not keeping this one' "$tmp/log" || fail "no warning about the missing folder"
-grep -q '^Session+Test 5 .* dead ' "$tmp/pilots.txt" || fail "the game didn't carry on"
+grep -q '"name": "Session Test", "rank": "Private", "status": "dead", "missions": 5,' "$save" \
+    || fail "the game didn't carry on"
 ok
 
 echo "PASS sessions ($checks checks)"
