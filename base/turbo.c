@@ -977,6 +977,13 @@ void rng_set_seeds(uint64_t world, uint64_t play)
     s_rng_play  = play  ? play  : 0x13198A2E03707344ULL;
 }
 
+// Phase 6: a campaign carries both streams across launches (game/campaign.h).
+void rng_get_state(uint64_t *world, uint64_t *play)
+{
+    *world = s_rng_world;
+    *play  = s_rng_play;
+}
+
 static uint64_t xorshift64(uint64_t *s)
 {
     uint64_t x = *s;

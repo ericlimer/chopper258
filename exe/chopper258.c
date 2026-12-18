@@ -19,6 +19,7 @@
 #include "game/entity.h"
 #include "game/entity_def.h"
 #include "game/mission.h"
+#include "game/campaign.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -52,6 +53,7 @@ void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
 int  entity_selftest(void);                      // game/entity_selftest.h
+int  campaign_check(const char *path);           // game/campaign_game.h
 static void derive_terrain(const Map *map);
 
 int main(int argc, char **argv)
@@ -87,6 +89,13 @@ int main(int argc, char **argv)
         }
         harness_set_missions_hash(ms->hash);
     }
+
+    // Campaign saves (Phase 6): randomised round trips, or read one save and
+    // print it back in canonical form. No SDL, no game.
+    if (harness_campaign_selftest())
+        return campaign_selftest(1000);
+    if (harness_campaign_check())
+        return campaign_check(harness_campaign_check());
 
     // Terrain snapshot: draw every screen headless, print hashes, exit. No SDL.
     if (harness_dump_terrain())

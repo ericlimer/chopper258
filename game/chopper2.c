@@ -329,6 +329,8 @@ static const TerrainModel *world_terrain;
 void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 // Entity kinds and their AI (Phase 4).
 #include "entity_game.h"
+// Campaigns: the save, the CAMPAIGNS screen, the roster's home (Phase 6).
+#include "campaign_game.h"
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -2359,6 +2361,7 @@ void* gamecode(void *arg)
                 else Practice2();
         if (free_ == false)
         {
+            CampaignSortieEnded(man.cond > 0, pilot.totalscore - scorewas);
             Save(&pilot, pilnum);
             harness_session_score(pilot.totalscore - scorewas);
         }
