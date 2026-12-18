@@ -1,0 +1,21 @@
+{
+  "version": 0,
+  "pilots": [
+    {
+      "name": "Old Hand",
+      "rank": "Captain",
+      "status": "alive",
+      "missions": 12,
+      "score": 900,
+      "dmg": 51
+    },
+    {
+      "name": "Gef",
+      "rank": "2nd Liut.",
+      "status": "dead",
+      "missions": 3,
+      "score": 312,
+      "dmg": 24
+    }
+  ]
+}

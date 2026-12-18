@@ -33,6 +33,8 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --fog                           # play with the (presentation-only) fog layer on
 ./bin/chopper258 --entity-selftest               # entity system checks + digest (tests/entities.expected)
 ./bin/chopper258 --mission-selftest              # every mission's data vs the deleted C (tests/missions.expected)
+./bin/chopper258 --campaign-selftest             # 1000 randomised save round trips (tests/campaign.sh)
+./bin/chopper258 --campaign-check FILE           # read a campaign save (any version), print it canonically
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced; keeps a session recording)
@@ -181,3 +183,21 @@ Things that are non-obvious and already bit us once:
     - **Retiring `level` changed the recordings, not the trails.** The WIMP/AVERAGE/COMMANDO prompt is
       gone, so mission1/3/8.rec lost that one `rk` line (ordinals renumbered); their digests are
       byte-identical. `tests/selfcheck.sh` names a fixed `rk` ordinal -- it moved from 9 to 8.
+19. **The roster lives in a campaign save now, and only normal play has one.** Saves are
+    `${XDG_DATA_HOME:-~/.local/share}/chopper258/campaigns/campaign1..6.json`, picked at the
+    CAMPAIGNS screen the first time the roster is needed (`game/campaign_game.h`). Fixed slots, not
+    a folder listing, because every read must go through `harness_fopen_input()` so a session keeps
+    it (a listing is external state the harness can't see). `harness_campaigns()` decides the path:
+    true for normal play and for replaying a session (its `.rec` has a `campaigns` line), false for
+    `--record` goldens and their replays, which still use `load_pilots()`'s built-in roster and
+    never write. So the CAMPAIGNS screen's keypress is in sessions and never in goldens.
+    - **Loading a campaign sets both RNG streams** (`rng_set_seeds` from the save), so after the
+      CAMPAIGNS screen the launch's seed no longer matters. A *new* campaign captures the current
+      state, which is why feeding a golden's keys into normal play still reproduces its digest.
+    - **The format is versioned and strict.** `game/campaign.c` reads any version up to
+      `CAMPAIGN_VERSION` and migrates it one step at a time (`migrate[]`); version 0 is the old
+      `pilots.txt` roster, which is how pilots.txt gets imported. Change the format = bump the
+      version + add a step; never edit an old step. The writer is canonical (`--campaign-check` of a
+      game-written save prints it back byte for byte). Older saves are copied to `.json.v<N>` once.
+    - **Most of the struct has no job yet** (front line, bases, building damage, craters, stockpile,
+      offered set): Phase 7/8 give them one. Craters are compact rectangles, empty by default (I-7).

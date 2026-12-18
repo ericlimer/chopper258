@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Campaign 1",
+  "seed": "9e3779b97f4a7c14",
+  "rng": { "world": "9e3779b97f4a7c14", "play": "c2b2ae3d27d4eb4e" },
+  "counters": { "sorties": 0, "survived": 0, "score": 0 },
+  "stockpile": { "bombs": 0, "missiles": 0, "megabombs": 0 },
+  "offered": [],
+  "current_map": 0,
+  "maps": [
+    {
+      "id": "map1",
+      "front_line": 4,
+      "bases": [ { "screen": 3, "state": "intact" }, { "screen": 15, "state": "intact" } ],
+      "buildings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "craters": []
+    }
+  ],
+  "pilots": [
+    { "name": "Old Hand", "rank": "Captain", "status": "alive", "missions": 12, "score": 900, "dmg": 51 },
+    { "name": "Gef", "rank": "2nd Liut.", "status": "dead", "missions": 3, "score": 312, "dmg": 24 },
+    { "name": "The Rookie", "rank": "Private", "status": "alive", "missions": 1, "score": 1, "dmg": 0 },
+    { "name": "Use arrow keys", "rank": "Private", "status": "missing", "missions": 1, "score": 0, "dmg": 0 },
+    { "name": "Mark Currie", "rank": "General", "status": "retired", "missions": 8, "score": 2075, "dmg": 235 },
+    { "name": "F1 = Make new", "rank": "Private", "status": "alive", "missions": 1, "score": 97, "dmg": 23.1 }
+  ]
+}

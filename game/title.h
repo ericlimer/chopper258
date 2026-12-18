@@ -14,6 +14,11 @@ arraypilotfile infile;
 
 int16_t firstgo; // { this equals zero at first title screen, after "S" is pressed this equals 13.  }
 
+// ( Phase 6: the roster belongs to a campaign now -- game/campaign_game.h )
+bool CampaignRosterBegin(void);
+bool CampaignActive(void);
+void CampaignSaveRoster(void);
+
 char Upcase(char s)
 {
     return toupper(s);
@@ -155,7 +160,7 @@ void init_pilot(pilottype *p,
 void save_pilots();
 static void p_unescape(char *p_into, const char *from);
 
-void do_load_pilots()
+bool do_load_pilots()   // ( Phase 6: true if there was a pilots.txt )
 {
     // Simple unix friendly text file format.
     // Space separated. Columns are escaped with percent encoding if need be.
@@ -163,7 +168,7 @@ void do_load_pilots()
     FILE *f = harness_fopen_input("pilots.txt");
 
     if (!f)
-        return;
+        return false;
 
     char *lptr = 0;
     size_t ln = 0;
@@ -208,9 +213,10 @@ void do_load_pilots()
 
     free(lptr);
     fclose(f);
+    return true;
 }
 
-void load_pilots()
+bool load_pilots()
 {
     struct pilottype *p = t_pilot;
     memset(p, 0, sizeof(arraypilot));
@@ -223,7 +229,7 @@ void load_pilots()
     init_pilot(&p[5], "Mark Currie"     ,8  ,2075  ,235.0 ,"retired"  ,"General");
     init_pilot(&p[6], "F1 = Make new"   ,1  ,97    ,23.1  ,"alive"    ,"Private");
 
-    do_load_pilots();
+    return do_load_pilots();
 }
 
 static bool allowed(int c)
@@ -319,6 +325,27 @@ void save_pilots()
     fclose(f);
 }
 
+// ( Phase 6: the roster says in words what its one-letter column meant, and
+//   shows the damage and points each pilot has piled up. A second line under
+//   each row; the drawing state is put back so nothing downstream sees it. )
+static void RosterDetail(int16_t n)
+{
+    GraphicsState gs;
+    char line[96];
+    const char *st = t_pilot[n].status + 1;
+
+    graphics_state_get(&gs);
+    if (strcmp(st, "missing") == 0) st = "missing in action";
+    else if (strcmp(st, "C") == 0) st = "contaminated";
+    snprintf(line, sizeof line, "%s, %.1f damage, %d point%s", st, t_pilot[n].dmg,
+             t_pilot[n].totalscore, t_pilot[n].totalscore == 1 ? "" : "s");
+    set_font_size(4);
+    while (strlen(line) > 0 && text_measure(4, line) > 250) line[strlen(line) - 1] = 0;
+    setcolor(2);
+    outtextxy(37, 15 + n * 25, line);
+    graphics_state_set(&gs);
+}
+
 void DoNames()
 {
     char dummy[1+64+1];
@@ -360,6 +387,7 @@ void DoNames()
         real2str(t_pilot[t_loop].totalscore / (t_pilot[t_loop].totalmissions-x), 4, 2, dummy);
 
         outtextxyp(255,5+t_loop*25,dummy);
+        RosterDetail(t_loop);
         setfillstyle (1,0);
     }
 
@@ -370,7 +398,8 @@ void DoNames()
 void Save(const struct pilottype *pi, int16_t pilnum)
 {
     t_pilot[pilnum] = *pi;
-    save_pilots();
+    if (CampaignActive()) CampaignSaveRoster();   // ( Phase 6: ironman autosave )
+    else save_pilots();
 }
 
 void Roster(int16_t *pilnum, struct pilottype *pil)
@@ -378,7 +407,7 @@ void Roster(int16_t *pilnum, struct pilottype *pil)
    int16_t counter;
    int16_t clr = 1;
 
-   load_pilots();
+   if (!CampaignRosterBegin()) load_pilots();   // ( Phase 6: a golden keeps the built-in roster )
    
    setgraphmode (3);
    cleardevice();

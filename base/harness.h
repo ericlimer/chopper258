@@ -47,6 +47,8 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --dump-terrain        draw every screen's terrain headless, print a hash
 //                         per screen + start state, and exit (tests/terrain.sh)
 //   --dump-terrain-model  print the derived terrain model of every screen
+//   --campaign-selftest   1000 randomised campaign save round trips (tests/campaign.sh)
+//   --campaign-check F    read campaign save F (migrating it), print it canonically
 //   --entity-selftest     run the entity system's headless checks (tests/entities.sh)
 //                         (heights, landing sites, slots, pads, water) and run
 //                         its self-checks, then exit (tests/terrain.sh)
@@ -62,6 +64,8 @@ bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mod
 bool         harness_dump_terrain_model(void); // --dump-terrain-model
 bool         harness_entity_selftest(void);    // --entity-selftest
 bool         harness_mission_selftest(void);   // --mission-selftest
+bool         harness_campaign_selftest(void);  // --campaign-selftest: save round trips
+const char  *harness_campaign_check(void);     // --campaign-check FILE: read, print canonical
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);
@@ -134,3 +138,13 @@ void harness_set_missions_hash(uint64_t hash);
 // replay hands back in order; a replay never writes the real file.
 FILE *harness_fopen_input(const char *path);
 FILE *harness_fopen_output(const char *path);  // /dev/null during --record/--replay
+
+// --- campaigns (Phase 6) -------------------------------------------------
+// harness_saves(): this run may write the player's real save files -- normal
+// play, with or without a session recording. Never a --record or any replay.
+// harness_campaigns(): this run plays a saved campaign (picked at the campaign
+// screen, read through harness_fopen_input). True whenever harness_saves() is,
+// and when replaying a session, whose .rec carries a "campaigns" line. False for
+// --record goldens and their replays: they play the built-in roster, as before.
+bool harness_saves(void);
+bool harness_campaigns(void);

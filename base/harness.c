@@ -28,6 +28,8 @@ static bool         s_dump_terrain = false;
 static bool         s_dump_terrain_model = false;
 static bool         s_entity_selftest = false;
 static bool         s_mission_selftest = false;
+static bool         s_campaign_selftest = false;
+static const char  *s_campaign_check = NULL;
 static bool         s_fog          = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
@@ -51,6 +53,10 @@ static char s_digest_path[PATH_MAX];
 static bool s_session = false;
 // --feed: the "keyboard" is another recording's input (tests/sessions.sh).
 static bool s_fed     = false;
+// Phase 6: a session plays a saved campaign (game/campaign_game.h); a golden
+// plays the built-in roster. A session's .rec says so ("campaigns"), so its
+// replay takes the same path; a --record golden's doesn't.
+static bool s_rec_campaigns = false;
 
 // ---------------------------------------------------------------- seeds ----
 static uint64_t s_seed_world = 0x243F6A8885A308D3ULL;
@@ -199,6 +205,8 @@ static void load_rec(const char *path)
         } else if (strncmp(line, "missions ", 9) == 0) {
             s_missions_hash = strtoull(line + 9, NULL, 16);
             s_rec_missions_known = true;
+        } else if (strncmp(line, "campaigns", 9) == 0) {
+            s_rec_campaigns = true;
         } else if (strncmp(line, "kp_calls ", 9) == 0) {
             s_kp_calls = strtoull(line + 9, NULL, 0);
         } else if (strncmp(line, "kp_true", 7) == 0) {
@@ -250,6 +258,7 @@ static bool write_rec(void)
     fprintf(f, "play %llu\n",  (unsigned long long) s_seed_play);
     fprintf(f, "map %016llx\n", (unsigned long long) s_map_hash);
     fprintf(f, "missions %016llx\n", (unsigned long long) s_missions_hash);
+    if (s_session) fprintf(f, "campaigns\n");
     fprintf(f, "kp_calls %llu\n", (unsigned long long) s_kp_calls);
     for (size_t i = 0; i < s_kp_true_n; ) {
         fprintf(f, "kp_true");
@@ -438,6 +447,8 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--dump-terrain-model") == 0) s_dump_terrain_model = true;
         else if (strcmp(a, "--entity-selftest") == 0) s_entity_selftest = true;
         else if (strcmp(a, "--mission-selftest") == 0) s_mission_selftest = true;
+        else if (strcmp(a, "--campaign-selftest") == 0) s_campaign_selftest = true;
+        else if (strcmp(a, "--campaign-check") == 0 && i + 1 < argc) s_campaign_check = argv[++i];
         else if (strcmp(a, "--fog")      == 0) s_fog = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
@@ -506,6 +517,10 @@ bool         harness_dump_terrain(void){ return s_dump_terrain; }
 bool         harness_dump_terrain_model(void){ return s_dump_terrain_model; }
 bool         harness_entity_selftest(void)   { return s_entity_selftest; }
 bool         harness_mission_selftest(void)  { return s_mission_selftest; }
+bool         harness_campaign_selftest(void) { return s_campaign_selftest; }
+const char  *harness_campaign_check(void)    { return s_campaign_check; }
+bool         harness_saves(void)     { return s_rec == REC_OFF || s_session; }
+bool         harness_campaigns(void) { return harness_saves() || (s_rec == REC_REPLAY && s_rec_campaigns); }
 bool         harness_fog(void)         { return s_fog; }
 const char  *harness_data_dir(void)    { return s_data_dir; }
 int          harness_renderscale(void) { return s_renderscale; }

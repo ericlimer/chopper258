@@ -167,7 +167,9 @@ game/               the translated game (headers are #included into chopper2.c, 
   missiona.h        MissionBriefing(): draws a mission's briefing (wrapped by the text engine)
   missions.h        MissionResults(), the General, ExtraPoints(), ranks, stats
   vehicles.h        MissionSet() (runs the mission's setup), Pause(), sprite construction
-  title.h           title screen, SELECT MISSION, roster, pilots.txt load/save (6 pilot slots)
+  title.h           title screen, SELECT MISSION, roster (6 pilot slots; pilots.txt only for goldens)
+  campaign.c/.h     Campaign struct + versioned JSON save, migrations, --campaign-selftest (Phase 6)
+  campaign_game.h   save slots, the CAMPAIGNS screen, roster <-> campaign, ironman autosave
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
@@ -180,6 +182,7 @@ tests/sessions.sh   session recordings: normal play driven headless with --feed
 tests/promote.sh    make promote: a kept play session -> tests/golden/, if it replays green
 tests/entities.*    entity selftest output + bad-content refusals
 tests/missions.*    mission selftest output + bad-content refusals
+tests/campaign.sh   save round trips, fixtures (tests/campaign/), refusals, play + resume
 tests/legacy/       the deleted mission code, verbatim: the oracle --mission-selftest checks against
 ```
 
@@ -228,7 +231,7 @@ as approximate and confirm before you cut.
 | 16 | **Briefings wrap themselves; debriefs don't.** A briefing is one paragraph the text engine wraps into its box (`tests/missions.expected` shows each one's fit). Outcome text is still lines at fixed rows (y 35 + 8 per line), as the original drew them. | `missiona.h`, `data/missions/` |
 | 17 | **The top-level loop is a clean seam**: `do { Start(); Main(); MissionResults(); Save(); } while(!mainquit)`. The campaign layer wraps it. Don't restructure it. | `chopper2.c` (~2278) |
 | 18 | **Mouse input is stubbed** — every button predicate returns `false`, `SetMousePos`/`HideMouse` are no-ops. All UI, including the future campaign hub, must be keyboard-navigated. | `game/mouse.h` |
-| 19 | **Only 6 pilots persist**, in a percent-encoded `pilots.txt`. This is the only existing serialization; the campaign save (Phase 6) folds it in. | `title.h` (~153–314) |
+| 19 | **Pilots persist in a campaign save** (Phase 6): six roster slots per campaign, six campaign slots, JSON, versioned, autosaved (ironman) at every pilot pick and mission end. An old `pilots.txt` is imported once, as a version-0 save. Goldens never see any of it (CLAUDE.md learning 19). | `game/campaign.h`, `game/campaign_game.h` |
 
 ---
 
