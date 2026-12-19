@@ -24,6 +24,7 @@
 #include "game/terrain_model.h"
 #include "game/entity.h"
 #include "game/entity_def.h"
+#include "game/vehicle.h"
 #include "base/sound_arbiter.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
@@ -34,7 +35,7 @@
 // *)
 
 #define MaxBomb ((int16_t) 100)
-#define MaxSpeed ((int16_t) 12)
+// ( MaxSpeed (12) moved into the vehicle definition, game/vehicle.h -- I-1 )
 #define MaxSoldiers ((int16_t) 25)
 #define MaxHoles ((int16_t) 200)
 
@@ -234,6 +235,12 @@ static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
 }
 bool auto_; // { auto pilot }
 
+// ( Phase 7: the flight constants are the vehicle's (game/vehicle.h). Input()
+//   reads them from here; only the vehicle and its upgrades set it, never the
+//   pilot (I-1). armor_left is the plates still on this sortie's chopper. )
+static VehicleDef chopper_def;
+int16_t armor_left;
+
 
 int16_t pilnum; // { pilot number }
 struct pilottype pilot;
@@ -331,6 +338,7 @@ void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 #include "entity_game.h"
 // Campaigns: the save, the CAMPAIGNS screen, the roster's home (Phase 6).
 #include "campaign_game.h"
+#include "campaign_hub.h"      // ( Phase 7: COMMAND, outfitting, the ledger )
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -677,19 +685,19 @@ void Input()
   switch (keyhit)
   {
     case '8': case 72 :
-              yv = yv - 0.5;
+              yv = yv - chopper_def.thrust;
               if (landed == 2) 
               {
                   landed = 1;
-                  yv = yv - 0.5;
+                  yv = yv - chopper_def.takeoff_kick;
                   gotoxy(1,1);
                   writeln_str("TAKE OFF              ");
               }
               break;
 
-    case '4':case 75 :  xv = xv - 0.5; break;
-    case '6':case 77 :  xv = xv + 0.5; break;
-    case '2':case 80 :  yv = yv + 0.5; break;
+    case '4':case 75 :  xv = xv - chopper_def.thrust; break;
+    case '6':case 77 :  xv = xv + chopper_def.thrust; break;
+    case '2':case 80 :  yv = yv + chopper_def.thrust; break;
 
      case 'a':case 'A':
              gotoxy (1,1);
@@ -838,13 +846,13 @@ void Input()
    } // ( of case KeyHit )
   if (landed == 0) // (* if gear up *)
   {
-      if (xv > MaxSpeed) xv = MaxSpeed;
-      if (xv < -MaxSpeed) xv = -MaxSpeed;
+      if (xv > chopper_def.max_speed) xv = chopper_def.max_speed;
+      if (xv < -chopper_def.max_speed) xv = -chopper_def.max_speed;
   }
    else
    {
-       if (xv > MaxSpeed) xv = MaxSpeed*0.75;
-       if (xv < -MaxSpeed) xv = -MaxSpeed*0.75;
+       if (xv > chopper_def.max_speed) xv = chopper_def.max_speed*chopper_def.gear_factor;
+       if (xv < -chopper_def.max_speed) xv = -chopper_def.max_speed*chopper_def.gear_factor;
    }
  }
 
@@ -1079,7 +1087,8 @@ void Crash()
         landed = 0;
         status = 4;
         fall = 0;
-        ammo = (int16_t) loadout.eject_recovery; // ( was 20, or 50/40 by level )
+        ammo = CampaignRefill(0, ammo, (int16_t) loadout.eject_recovery, false); // ( was 20, or 50/40 by level; Phase 7: from the stockpile )
+        armor_left = chopper_def.armor; // ( a new chopper, new plates )
         auto_ = true;
         fall = 0;
     }
@@ -1702,15 +1711,17 @@ void Rearm()
     gotoxy (1,1);
     writeln_str("Safe landing. Rearmed. ");
     delay (2000);
+    // ( Phase 7: in a campaign sortie every rearm draws on the stockpile;
+    //   otherwise CampaignRefill() is the old assignment )
     if (landed == 2) 
     {
-        ammo = (int16_t) loadout.rearm; // ( was 150/75/50 by level )
-        ammo2 = 5;
-        ammo3 = 5;
+        ammo = CampaignRefill(0, ammo, (int16_t) loadout.rearm, true); // ( was 150/75/50 by level )
+        ammo2 = CampaignRefill(1, ammo2, 5, true);
+        ammo3 = CampaignRefill(2, ammo3, 5, true);
     }
     if (eject == 2) ammo = 10;
-    ammo2 = 5;
-    ammo3 = 5;
+    ammo2 = CampaignRefill(1, ammo2, 5, true);
+    ammo3 = CampaignRefill(2, ammo3, 5, true);
     gotoxy(34,23);
     writeln_u16_str(ammo," ");
     gotoxy (1,2);
@@ -1719,6 +1730,7 @@ void Rearm()
         fall = 0;
         status = 4;
         man.cond = 3;
+        armor_left = chopper_def.armor; // ( Phase 7: the pad bolts the plates back on )
         dostatus();
     }
     if (!mission_claims_rearm(onscreen)) // ( was: not mission 6 at NorthCape )
@@ -2129,7 +2141,7 @@ void Main()
                 auto_ = false;
                 yv = 0;
                 xv = 0;
-                ammo = (int16_t) loadout.pickup; // ( was 40/30/20 by level )
+                ammo = CampaignRefill(0, ammo, (int16_t) loadout.pickup, false); // ( was 40/30/20 by level )
 
                 gotoxy (1,1);
                 writeln_str("Picked Up!             ");
@@ -2277,7 +2289,12 @@ void Start()
 
     if (!free_)
     {
-        ChooseMission(&scene, &mis); // ( sets cur_mission )
+        if (CampaignTakeMission()) // ( Phase 7: COMMAND picked it and showed the briefing )
+        {
+            scene = "day";
+            mis = (int16_t) cur_mission->id;
+        }
+        else ChooseMission(&scene, &mis); // ( sets cur_mission )
         ApplyLoadout();        // ( was ResetVars2(): ammo and fire cadence from `level` )
     }
     else
@@ -2290,6 +2307,7 @@ void Start()
             eheli[loop] = true;
         }
     }
+    CampaignSortieBegin(); // ( Phase 7: the vehicle and the drawn munitions; stock outside a campaign )
 
     MissionSet();
 
@@ -2324,6 +2342,7 @@ void* gamecode(void *arg)
 
     sounds = 2;
     aeject = true;
+    chopper_def = vehicle_stock();
     del = 25;
     mousee = false;
     OpenUpfile();
@@ -2361,7 +2380,7 @@ void* gamecode(void *arg)
                 else Practice2();
         if (free_ == false)
         {
-            CampaignSortieEnded(man.cond > 0, pilot.totalscore - scorewas);
+            CampaignSortieEnded(&pilot, pilnum, man.cond > 0, pilot.totalscore - scorewas);
             Save(&pilot, pilnum);
             harness_session_score(pilot.totalscore - scorewas);
         }

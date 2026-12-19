@@ -1,0 +1,42 @@
+{
+  "map": "map1",
+  "start": { "funds": 300, "bombs": 600, "missiles": 20, "megabombs": 20 },
+  "victory_front_line": 15,
+  "offers": 3,
+  "push_reach": 3,
+  "stipend_per_screen": 10,
+  "recruit_price": 150,
+  "replacement_price": 100,
+  "crates": {
+    "rounds": { "bombs": 50, "missiles": 5, "megabombs": 5 },
+    "price":  { "bombs": 25, "missiles": 40, "megabombs": 60 }
+  },
+  "upgrade_prices": {
+    "armor":    [250, 400, 600],
+    "capacity": [150, 300, 450],
+    "engine":   [300, 500, 800]
+  },
+  "pilot_survival": { "per_sortie": 5, "max": 40 },
+  "pool": [
+    { "mission": 1,  "theatre": 5,  "push": true,  "reward": 100 },
+    { "mission": 2,  "theatre": 3,  "push": false, "reward": 150 },
+    { "mission": 3,  "theatre": 4,  "push": false, "reward": 60 },
+    { "mission": 4,  "theatre": 7,  "push": true,  "reward": 100 },
+    { "mission": 5,  "theatre": 8,  "push": true,  "reward": 100 },
+    { "mission": 6,  "theatre": 15, "push": false, "reward": 150 },
+    { "mission": 7,  "theatre": 15, "push": false, "reward": 60 },
+    { "mission": 8,  "theatre": 11, "push": false, "reward": 150 },
+    { "mission": 9,  "theatre": 12, "push": true,  "reward": 60 },
+    { "mission": 10, "theatre": 11, "push": true,  "reward": 60 },
+    { "mission": 11, "theatre": 14, "push": true,  "reward": 150 },
+    { "mission": 12, "theatre": 12, "push": true,  "reward": 60 },
+    { "mission": 13, "theatre": 11, "push": true,  "reward": 100 },
+    { "mission": 14, "theatre": 3,  "push": false, "reward": 100 },
+    { "mission": 15, "theatre": 12, "push": false, "reward": 150 },
+    { "mission": 16, "theatre": 3,  "push": false, "reward": 200 },
+    { "mission": 17, "theatre": 9,  "push": false, "reward": 200 },
+    { "mission": 18, "theatre": 3,  "push": false, "reward": 200 },
+    { "mission": 19, "theatre": 3,  "push": false, "reward": 200 },
+    { "mission": 20, "theatre": 3,  "push": false, "reward": 200 }
+  ]
+}

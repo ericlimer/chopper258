@@ -68,9 +68,21 @@ It is copied into `tests/golden/` only if the current build replays it green.
   (a `campaigns` line); its replay takes the same path. A session recorded
   before that has no CAMPAIGNS keypress and won't promote.
 - A session from before a content change (`data/`) is refused, like any golden.
+- Since Phase 7 normal play goes through COMMAND (the campaign layer), and a
+  session's replay reads `data/campaign.json` without checking it: edit the
+  campaign rules and older sessions may no longer promote.
 
 `tests/sessions.sh` (in `make test` and `make asan`) covers all this by feeding
-the normal-play path a golden's keys (`--feed FILE.rec`, works headless).
+the normal-play path keys (`--feed FILE.rec`, works headless): pick an offered
+mission at COMMAND, launch it, abort it from the pause menu.
+
+## Pilots never touch the flight model
+
+`tests/pilots.sh` is invariant I-1's test (Phase 7). It checks that `Input()`,
+`MoveHeli()`, `GearDown()`, `CheckGround()` and `game/vehicle.{h,c}` never name
+a pilot, then replays every golden twice with `--pilot rookie` and
+`--pilot veteran` (whoever the roster picks flies with a green record or a
+maxed-out one) and expects the recorded digests both times.
 
 ## Recording a golden
 
@@ -95,6 +107,9 @@ proof that a paced play session reproduces bit-identically under the virtual
 clock (the record→replay determinism the plan asks Phase 0 to establish).
 
 ### Choosing which mission you get
+
+(`make record` plays the classic game: the roster and SELECT MISSION, no
+campaign. Normal play's COMMAND screen only exists outside recordings.)
 
 The game picks a mission by the SELECT MISSION choice (you press 1–4) and then
 *randomly* from the missions that choice offers (five each; `data/missions/`,

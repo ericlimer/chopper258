@@ -7,16 +7,28 @@
 #     read back equal to the one written. A third of their maps have no
 #     craters and a third have the cap (I-7).
 #  2. The fixtures in tests/campaign/ are canonical (they read back as written),
-#     and a version-0 save (the old pilots.txt roster, as JSON) migrates to the
-#     current version exactly as tests/campaign/v0.expected says.
+#     and older saves migrate to the current version exactly as their .expected
+#     files say: version 0 (the old pilots.txt roster, as JSON) and version 1
+#     (Phase 6's save, before the economy).
 #  3. Bad saves are refused with a message, not guessed at.
 #  4. A save with no craters and one with the crater cap both play: picked at
-#     the CAMPAIGNS screen, each flies mission1's keys to mission1's golden
-#     digest, and both come back with their craters intact.
+#     the CAMPAIGNS screen, each flies a sortie from COMMAND (Phase 7) that
+#     replays green and settles (counted, paid, rounds drawn, roster saved),
+#     and both come back with their craters intact.
 #  5. Quit mid-campaign, relaunch, resume: the save reads back as written, a
 #     second launch picks it up where it was (RNG included), and quitting in the
 #     middle of a sortie leaves the pilot missing (ironman).
 #  6. Playing an older save keeps a copy of it, once, beside the updated one.
+#  7. The campaign layer's rules (data/campaign.json, Phase 7) on paper
+#     (--campaign-sim): a commander who wins every push wins the map, one who
+#     loses everyone loses the campaign, a thousand coin-flippers never break a
+#     rule. Bad rules are refused at startup, naming the problem.
+#  8. A sortie that comes home: take off, set down on the pad again, answer Y
+#     to "Are you returning?". The pilot lives, the chopper isn't charged for,
+#     and every round it carried goes back on the pile.
+#  9. Upgrades reach the chopper: with the engine at level 3 the same keys fly
+#     a different trail from the first tick; with capacity 1 the sortie loads
+#     (and draws) 200 bombs and 7 of each of the others.
 #
 set -u
 BIN="$(realpath "${BIN:-./bin/chopper258}")"
@@ -49,8 +61,10 @@ for f in zero-craters max-craters; do
     cmp -s "$tmp/out" "$fx/$f.json" || { diff "$fx/$f.json" "$tmp/out" >"$tmp/log"; fail "$f.json isn't canonical"; }
 done
 [ "$(grep -c '^        \[' "$fx/max-craters.json")" = 200 ] || fail "max-craters.json doesn't have 200 craters"
-check "$fx/v0.json" >"$tmp/out" 2>"$tmp/log" || fail "a version-0 save doesn't load through the migration"
-diff -u "$fx/v0.expected" "$tmp/out" >"$tmp/log" || fail "the version-0 migration changed (diff above)"
+for v in v0 v1; do
+    check "$fx/$v.json" >"$tmp/out" 2>"$tmp/log" || fail "a $v save doesn't load through the migration"
+    diff -u "$fx/$v.expected" "$tmp/out" >"$tmp/log" || fail "the $v migration changed (diff above)"
+done
 ok
 
 # 3. Refusals. Each edits zero-craters.json one way and expects exit 2 naming it.
@@ -59,7 +73,10 @@ refuse() {   # <what it should say> <sed expression>
     if check "$tmp/bad.json" >/dev/null 2>"$tmp/log"; then fail "accepted a save with $1"; fi
     grep -q "$1" "$tmp/log" || fail "refused, but without saying \"$1\""
 }
-refuse 'newer chopper258'       's/"version": 1/"version": 2/'
+refuse 'newer chopper258'       's/"version": 2/"version": 3/'
+refuse '"ongoing", "won" or "lost"' 's/"state": "ongoing"/"state": "winning"/'
+refuse 'from 0 to 3'            's/"engine": 0/"engine": 4/'
+refuse 'missing "economy"'      '/"economy"/d'
 refuse 'missing "version"'      '/"version"/d'
 refuse 'unknown key "gold"'     's/"offered": \[\]/"gold": 5, "offered": []/'
 refuse 'at most 200'            "s/\"craters\": \[\]/\"craters\": [$(printf '[0,0,0,0,0],%.0s' $(seq 200))[0,0,0,0,0]]/"
@@ -70,19 +87,35 @@ refuse 'longer than 20'         's/"The Rookie"/"The Rookie Who Ate Paste"/'
 refuse 'malformed'              's/^}$//'
 ok
 
-# mission1.rec's keys, with ENTER at the CAMPAIGNS screen after the title's "s".
-awk '{ print } /^rk 0 / { print "rk 0 13" }' "$here/golden/mission1.rec" >"$tmp/mission1.feed"
+# mkfeed OUT key...: every keypressed() call is true, so each takes the next
+# key, and readkey() takes them in the same order; the run ends when they do.
+mkfeed() {
+    local out="$1"; shift
+    { echo "world 5"; echo "play 6"; echo "kp_calls 100000"
+      echo "kp_true $(seq -s ' ' 0 5000)"
+      local i=0; for k in "$@"; do echo "rk $i $k"; i=$((i + 1)); done; } >"$out"
+}
+# "s" at the title, ENTER at CAMPAIGNS, offer 1 at COMMAND, launch ("l"), then
+# Esc, down, ENTER: abort from the pause menu (a full loss), and spaces through
+# the results, the General, the stats and the ledger.
+# shellcheck disable=SC2046
+mkfeed "$tmp/sortie.feed" 115 13 49 108 27 80 13 $(for i in $(seq 20); do printf '32 '; done)
 
-# 4. Zero craters and the cap both play. Their RNG is mission1's, so picking
-#    slot 1 and flying mission1's keys must give mission1's golden digest.
+# 4. Zero craters and the cap both play a sortie, and keep their craters.
 for f in zero-craters max-craters; do
     fresh
     cp "$fx/$f.json" "$saves/campaign1.json"
-    play --feed "$tmp/mission1.feed" || fail "$f: normal play exited non-zero"
-    rec="$(ls "$sessions"/*_m01-killed-*.rec 2>/dev/null)"
-    [ -n "$rec" ] || fail "$f: no m01-killed session (it didn't fly mission 1)"
-    cmp -s "${rec%.rec}.digest" "$here/golden/mission1.digest" || fail "$f: flew differently from the golden"
+    play --feed "$tmp/sortie.feed" || fail "$f: normal play exited non-zero"
+    rec="$(ls "$sessions"/*_m[0-9][0-9]-killed-*.rec 2>/dev/null)"
+    [ -n "$rec" ] || fail "$f: no mNN-killed session (it didn't fly a sortie)"
+    play --replay "$rec" || fail "$f: the sortie doesn't replay to its own digest"
     grep -q '"sorties": 1, "survived": 0' "$saves/campaign1.json" || fail "$f: the sortie wasn't counted"
+    # 150 bombs, 5 and 5 drawn at launch; none came back (the chopper didn't)
+    grep -q '"stockpile": { "bombs": 450, "missiles": 15, "megabombs": 15 }' "$saves/campaign1.json" \
+        || fail "$f: the sortie didn't draw on the stockpile"
+    # $300, no pay, a 0-2 point score, $50 stipend (5 screens), -$100 for the chopper
+    grep -q '"economy": { "funds": 25[0-2], "won": 0, "state": "ongoing" }' "$saves/campaign1.json" \
+        || fail "$f: the sortie didn't settle"
     pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "missions": 2,' \
         || fail "$f: the roster wasn't saved"
     [ "$(grep -c '^        \[' "$saves/campaign1.json")" = "$(grep -c '^        \[' "$fx/$f.json")" ] \
@@ -94,27 +127,83 @@ ok
 check "$saves/campaign1.json" >"$tmp/out" 2>"$tmp/log" || fail "the game's own save doesn't read"
 cmp -s "$tmp/out" "$saves/campaign1.json" || fail "the game's own save isn't what it reads back"
 cp "$saves/campaign1.json" "$tmp/after1"
-# ...and a second launch, from a different seed, picks pilot 6, then quits
-# before the mission is chosen: he is missing, nothing else moved. The RNG is
-# the campaign's, not this launch's seed.
-printf '%s\n' 'world 5' 'play 6' 'kp_calls 3' 'kp_true 0 1' 'rk 0 115' 'rk 1 13' 'rk 2 54' 'rk 3 13' \
-    >"$tmp/quit.feed"
+# ...and a second launch, from a different seed, launches offer 1 with the
+# first pilot alive (F1 = Make new, the Rookie being dead), then quits before
+# the mission's first tick: he is missing, his rounds are gone (ironman), and
+# nothing else moved. The RNG is the campaign's, not this launch's seed.
+printf '%s\n' 'world 7' 'play 8' 'kp_calls 0' 'rk 0 115' 'rk 1 13' 'rk 2 49' 'rk 3 108' >"$tmp/quit.feed"
 play --no-session --feed "$tmp/quit.feed" || fail "the second launch exited non-zero"
 pilot "$saves/campaign1.json" "F1 = Make new" | grep -q '"status": "missing", "missions": 2,' \
     || fail "quitting mid-sortie didn't leave the pilot missing"
-diff "$tmp/after1" "$saves/campaign1.json" | grep '^[<>]' | grep -v 'F1 = Make new' >"$tmp/log" \
-    && fail "the second launch changed more than its pilot (above)"
+grep -q '"stockpile": { "bombs": 300, "missiles": 10, "megabombs": 10 }' "$saves/campaign1.json" \
+    || fail "the rounds drawn for the quit sortie came back"
+diff "$tmp/after1" "$saves/campaign1.json" | grep '^[<>]' | grep -v -e 'F1 = Make new' -e '"stockpile"' >"$tmp/log" \
+    && fail "the second launch changed more than its pilot and the stockpile (above)"
 ok
 
 # 6. An older save is played, updated, and kept beside the new one, once.
 fresh
 cp "$fx/v0.json" "$saves/campaign1.json"
 play --no-session --feed "$tmp/quit.feed" || fail "playing a version-0 save exited non-zero"
-grep -q '"version": 1,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
+grep -q '"version": 2,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
 cmp -s "$fx/v0.json" "$saves/campaign1.json.v0" || fail "the version-0 save wasn't kept"
 cp "$saves/campaign1.json.v0" "$tmp/kept"
 play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-zero"
 cmp -s "$tmp/kept" "$saves/campaign1.json.v0" || fail "the kept copy was overwritten"
 ok
 
-echo "PASS campaign ($checks checks: 1000 round trips, 9 bad saves refused)"
+# 7. The rules, on paper; and bad rules refused.
+"$BIN" --no-session --campaign-sim >"$tmp/log" 2>&1 || fail "the campaign sim"
+grep -q '^perfect commander: .*won after' "$tmp/log" || fail "the perfect commander didn't win"
+grep -q '^hopeless commander: lost' "$tmp/log" || fail "the hopeless commander didn't lose"
+data="$(cd "$here/../data" && pwd)"
+badrules() {   # <what it should say> <sed expression>
+    rm -rf "$tmp/d"; cp -R "$data" "$tmp/d"
+    sed "$2" "$data/campaign.json" >"$tmp/d/campaign.json"
+    if "$BIN" --no-session --data "$tmp/d" --campaign-sim >"$tmp/log" 2>&1; then fail "accepted rules with $1"; fi
+    grep -q "$1" "$tmp/log" || fail "refused the rules, but without saying \"$1\""
+}
+badrules 'unknown key "gold"'       's/"offers": 3,/"offers": 3, "gold": 1,/'
+badrules "mission 99 doesn't exist" 's/"mission": 20,/"mission": 99,/'
+badrules "isn't a screen of the map" 's/"theatre": 14,/"theatre": 40,/'
+badrules 'in the pool twice'        's/"mission": 20,/"mission": 19,/'
+badrules 'expected 3 prices'        's/"armor":    \[250, 400, 600\]/"armor": [250]/'
+ok
+
+# 8. Home again. Up once, down three times: the chopper settles back on
+#    Ocale's pad 330 ticks later (keypressed() call 334 is the first after the
+#    mission), the rearm asks "Are you returning?", and "y" ends it.
+fresh
+cp "$fx/zero-craters.json" "$saves/campaign1.json"
+{ printf '%s\n' 'world 5' 'play 6' 'kp_calls 3000' "kp_true 0 1 2 3 $(seq -s ' ' 334 400)" \
+      'rk 0 115' 'rk 1 13' 'rk 2 49' 'rk 3 108' 'rk 4 72' 'rk 5 80' 'rk 6 80' 'rk 7 80' 'rk 8 121'
+  for i in $(seq 9 40); do echo "rk $i 32"; done; } >"$tmp/home.feed"
+play --no-session --feed "$tmp/home.feed" || fail "the sortie home exited non-zero"
+grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the sortie home wasn't counted as survived"
+grep -q '"stockpile": { "bombs": 600, "missiles": 20, "megabombs": 20 }' "$saves/campaign1.json" \
+    || fail "the unspent rounds didn't come back"
+grep -q '"economy": { "funds": 350, "won": 0, "state": "ongoing" }' "$saves/campaign1.json" \
+    || fail "the sortie home didn't settle to \$300 + \$50 stipend, no chopper to replace"
+pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "alive", "missions": 2,' \
+    || fail "the pilot didn't come home"
+ok
+
+# 9. Upgrades. The home feed again, from the stock chopper and from one with
+#    the engine at level 3: different trails (more thrust per key press).
+fly_home() {   # <sed for the save> -> the session's digest file
+    fresh
+    sed "$1" "$fx/zero-craters.json" >"$saves/campaign1.json"
+    play --feed "$tmp/home.feed" || fail "the sortie home exited non-zero ($1)"
+    ls "$sessions"/*.digest
+}
+stock="$(fly_home 's/"engine": 0/"engine": 0/')"; cp "$stock" "$tmp/stock.digest"
+engine="$(fly_home 's/"engine": 0/"engine": 3/')"
+[ -n "$engine" ] && ! cmp -s "$tmp/stock.digest" "$engine" || fail "the engine upgrade didn't change how the chopper flies"
+fresh
+sed 's/"capacity": 0/"capacity": 1/' "$fx/zero-craters.json" >"$saves/campaign1.json"
+play --no-session --feed "$tmp/sortie.feed" || fail "the capacity sortie exited non-zero"
+grep -q '"stockpile": { "bombs": 400, "missiles": 13, "megabombs": 13 }' "$saves/campaign1.json" \
+    || fail "capacity 1 didn't load 200 bombs, 7 missiles and 7 mega bombs"
+ok
+
+echo "PASS campaign ($checks checks: 1000 round trips, 12 bad saves and 5 bad rule sets refused)"

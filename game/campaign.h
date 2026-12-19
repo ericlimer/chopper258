@@ -30,7 +30,11 @@
 
 // 0: the old pilots.txt roster, as a document ({"version": 0, "pilots": [...]}).
 // 1: the first campaign save.
-#define CAMPAIGN_VERSION        1
+// 2: Phase 7's campaign layer: funds, missions won, won/lost, chopper upgrades.
+#define CAMPAIGN_VERSION        2
+
+#define CAMPAIGN_UPGRADES       3     // armor, capacity, engine (game/vehicle.h's UpgradeAxis)
+#define CAMPAIGN_UPGRADE_MAX    3
 
 #define CAMPAIGN_PILOTS         6     // the roster screen's six slots
 #define CAMPAIGN_MAX_MAPS       8
@@ -75,6 +79,8 @@ typedef struct {
     CampaignCrater craters[CAMPAIGN_MAX_CRATERS];
 } CampaignMap;
 
+typedef enum { CAMPAIGN_ONGOING, CAMPAIGN_WON, CAMPAIGN_LOST } CampaignState;
+
 typedef struct {
     char          name[CAMPAIGN_NAME_MAX + 1];
     uint64_t      seed;                  // rng_world's state when it began
@@ -82,9 +88,13 @@ typedef struct {
     int32_t       sorties;               // missions flown (practice doesn't count)
     int32_t       survived;              // ...that the pilot came back from
     int32_t       score;                 // points the roster has earned in it
-    int16_t       bombs, missiles, megabombs;   // the stockpile (Phase 7 draws on it)
+    int16_t       bombs, missiles, megabombs;   // the stockpile: sorties draw on it
     int           noffered;
-    int16_t       offered[CAMPAIGN_MAX_OFFERED];   // mission ids on offer (Phase 7)
+    int16_t       offered[CAMPAIGN_MAX_OFFERED];   // mission ids on offer this turn
+    int32_t       funds;                 // money (version 2)
+    int32_t       won;                   // missions won outright
+    CampaignState state;
+    int16_t       upgrades[CAMPAIGN_UPGRADES];     // chopper upgrade levels, 0..3
     int           current_map;           // index into maps
     int           nmaps;
     CampaignMap   maps[CAMPAIGN_MAX_MAPS];
@@ -101,7 +111,19 @@ typedef struct {
     int         nbases;
     int16_t     base_screens[CAMPAIGN_MAX_BASES];
     int         nbuildings;
+    // version 2: what the commander starts with (0 = the built-in amounts)
+    int32_t     funds;
+    int16_t     bombs, missiles, megabombs;
 } CampaignDefaults;
+
+// Built-in starting purse and stockpile, for defaults that don't say.
+#define CAMPAIGN_START_FUNDS      300
+#define CAMPAIGN_START_BOMBS      600
+#define CAMPAIGN_START_MISSILES   20
+#define CAMPAIGN_START_MEGABOMBS  20
+
+const char *campaign_upgrade_key(int axis);   // "armor", "capacity", "engine"
+const char *campaign_state_name(CampaignState s);
 
 // The six pilots the game has always shipped with.
 void campaign_default_roster(CampaignPilot out[CAMPAIGN_PILOTS]);

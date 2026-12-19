@@ -109,7 +109,8 @@ These override convenience, preference, and cleverness. They come from VISION §
 **I-1 — Pilot attributes must never touch the flight model.** Anything that changes how the
 chopper *feels* belongs to the vehicle. This erodes silently ("veterans get +5% lift") and
 breaks muscle memory across the whole campaign. Flight constants live in a vehicle-definition
-struct, isolated.
+struct, isolated (`game/vehicle.h`, Phase 7); `tests/pilots.sh` checks the flight code never names
+a pilot and replays every golden with a rookie and a veteran.
 
 **I-2 — Strict CGA. 320×200, 4 colors. No exceptions.** Ink convention is roughly `1` =
 terrain, `2` = accents/text, `3` = structures. **Color cannot carry identity** — with many
@@ -170,11 +171,15 @@ game/               the translated game (headers are #included into chopper2.c, 
   title.h           title screen, SELECT MISSION, roster (6 pilot slots; pilots.txt only for goldens)
   campaign.c/.h     Campaign struct + versioned JSON save, migrations, --campaign-selftest (Phase 6)
   campaign_game.h   save slots, the CAMPAIGNS screen, roster <-> campaign, ironman autosave
+  campaign_rules.c/.h  data/campaign.json: offered set, prices, settlement, --campaign-sim (Phase 7)
+  campaign_hub.h    COMMAND, the briefing's outfitting, recruits, the ledger, stockpile draws in flight
+  vehicle.c/.h      the vehicle definition: flight constants + upgrades. Never sees a pilot (I-1)
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
 data/               JSON content (see data/README.md): maps/map1.json (terrain, links, placements),
-                    entities/*.json (one file per entity kind), missions/*.json (one per mission)
+                    entities/*.json (one file per entity kind), missions/*.json (one per mission),
+                    campaign.json (the campaign layer's pool, prices and rules)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
@@ -182,7 +187,8 @@ tests/sessions.sh   session recordings: normal play driven headless with --feed
 tests/promote.sh    make promote: a kept play session -> tests/golden/, if it replays green
 tests/entities.*    entity selftest output + bad-content refusals
 tests/missions.*    mission selftest output + bad-content refusals
-tests/campaign.sh   save round trips, fixtures (tests/campaign/), refusals, play + resume
+tests/campaign.sh   save round trips, fixtures (tests/campaign/), refusals, play + resume, rules sim
+tests/pilots.sh     I-1: the flight code names no pilot; goldens replay alike with a rookie and a veteran
 tests/legacy/       the deleted mission code, verbatim: the oracle --mission-selftest checks against
 ```
 
@@ -222,7 +228,7 @@ as approximate and confirm before you cut.
 | 7 | **`delay()` is a real `nanosleep`**, and `BlowUp()` calls `udelay()` *inside* the explosion loop. Sim and presentation are coupled. | `turbo.c` (~155), `explode.h` (~15) |
 | 8 | **Input is consumed at arbitrary points per tick** and how much arrives depends on real-time key repeat. Record/replay at the `keypressed()`/`readkey()` call ordinal, never at a timestamp. | `base/input.c`, `turbo.c` (~186) |
 | 9 | **Craters store captured pixels**, 200 slots, with a one-past-the-end read at saturation and a small leak per crater. Phase 0 fixes both; Phase 8 deletes the system. | `chopper2.c` (~1898, ~1905, ~340) |
-| 10 | **`level` is gone** (Phase 5). Its four jobs went to the mission: ammo at four sites is the mission's `loadout`, enemy fire cadence (was `lvl`) is `fire_cadence`; the score multiplier and eject penalty are retired. The sim digest still hashes a constant `'1'` where `level` was, so old trails compare. Practice flies cadence 0, as it always did. | `game/mission_game.h` (`ApplyLoadout`), `game/harness_state.h` |
+| 10 | **`level` is gone** (Phase 5). Its four jobs went to the mission: ammo at four sites is the mission's `loadout`, enemy fire cadence (was `lvl`) is `fire_cadence`; the score multiplier and eject penalty are retired. The sim digest still hashes a constant `'1'` where `level` was, so old trails compare. Practice flies cadence 0, as it always did. In a campaign sortie (Phase 7) take-off ammo is what the commander drew and the four resupply sites draw on the stockpile through `CampaignRefill()`, which is the plain old assignment everywhere else. | `game/mission_game.h` (`ApplyLoadout`), `game/campaign_hub.h`, `game/harness_state.h` |
 | 11 | **`p` is already bound** to `nextpalette()` and `c` to `nextbkcolor()`; `Esc` calls `Shutdown()` immediately. `Pause()` is only reachable after ejecting. | `chopper2.c` (~626, ~680), `vehicles.h` (~128) |
 | 12 | **Compile-time caps are baked into array sizes**, and they are two *different* limits: entity population (`Buildingtype[1+12]` = building count; `eheli[1+10]`/`deheli` are now only the legacy screen hooks' mission flags — helis themselves are pool entities since Phase 4) and screen count / map length (the hole screen index and per-screen tables). Don't conflate them — populations go dynamic with the entity system (Phase 4), screen counts with arbitrary map length (Phase 9). | `chopper2.c` (`Buildingtype` ~61, `eheli` ~137) |
 | 13 | **Screens 0, 16, 17 are secret/warp areas** already. Non-linear topology is not a new concept here. | `chopper2.c` (~1013, ~2121) |
@@ -231,7 +237,8 @@ as approximate and confirm before you cut.
 | 16 | **Briefings wrap themselves; debriefs don't.** A briefing is one paragraph the text engine wraps into its box (`tests/missions.expected` shows each one's fit). Outcome text is still lines at fixed rows (y 35 + 8 per line), as the original drew them. | `missiona.h`, `data/missions/` |
 | 17 | **The top-level loop is a clean seam**: `do { Start(); Main(); MissionResults(); Save(); } while(!mainquit)`. The campaign layer wraps it. Don't restructure it. | `chopper2.c` (~2278) |
 | 18 | **Mouse input is stubbed** — every button predicate returns `false`, `SetMousePos`/`HideMouse` are no-ops. All UI, including the future campaign hub, must be keyboard-navigated. | `game/mouse.h` |
-| 19 | **Pilots persist in a campaign save** (Phase 6): six roster slots per campaign, six campaign slots, JSON, versioned, autosaved (ironman) at every pilot pick and mission end. An old `pilots.txt` is imported once, as a version-0 save. Goldens never see any of it (CLAUDE.md learning 19). | `game/campaign.h`, `game/campaign_game.h` |
+| 19 | **Pilots persist in a campaign save** (Phase 6): six roster slots per campaign, six campaign slots, JSON, versioned, autosaved (ironman) at every pilot pick, purchase and mission end. An old `pilots.txt` is imported once, as a version-0 save. Goldens never see any of it (CLAUDE.md learning 19). | `game/campaign.h`, `game/campaign_game.h` |
+| 20 | **Normal play goes through COMMAND** (Phase 7): no roster screen and no SELECT MISSION outside goldens. The offered set, prices, theatres and push missions are `data/campaign.json`; the front line (`front_line`: screens with a lower id are held) moves only when a push mission is won. Only the vehicle and the stockpile reach the sim (CLAUDE.md learning 20). | `game/campaign_hub.h`, `game/campaign_rules.h` |
 
 ---
 
@@ -269,7 +276,8 @@ slots, landing pads and warps join the screen entry in Phases 3–5, when someth
 
 **A mission** (*true now*): one JSON file in `data/missions/` — `verb`, `briefing`, `setup`,
 `triggers`, `outcomes`, `advisory_difficulty` and `offer_slot` (which SELECT MISSION choice offers
-it). Zero C changes; see `data/README.md`. (`reward` arrives with the campaign economy, Phase 7.)
+it). Zero C changes; see `data/README.md`. To have the campaign offer it, add a `pool` entry to
+`data/campaign.json` (its theatre screen, whether it's a push mission, its reward).
 
 **A mission verb** (Phase 5+): this *is* a C change — a new template kind. Everything that
 parameterises over screens/targets/text stays data. Adding a predicate or effect to the trigger

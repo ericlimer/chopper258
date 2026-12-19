@@ -35,6 +35,8 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --mission-selftest              # every mission's data vs the deleted C (tests/missions.expected)
 ./bin/chopper258 --campaign-selftest             # 1000 randomised save round trips (tests/campaign.sh)
 ./bin/chopper258 --campaign-check FILE           # read a campaign save (any version), print it canonically
+./bin/chopper258 --campaign-sim                  # whole campaigns on paper against data/campaign.json
+./bin/chopper258 --headless --replay REC --pilot rookie|veteran   # I-1: same digests either way (tests/pilots.sh)
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
 ./bin/chopper258                                 # play normally (paced; keeps a session recording)
@@ -201,3 +203,24 @@ Things that are non-obvious and already bit us once:
       game-written save prints it back byte for byte). Older saves are copied to `.json.v<N>` once.
     - **Most of the struct has no job yet** (front line, bases, building damage, craters, stockpile,
       offered set): Phase 7/8 give them one. Craters are compact rectangles, empty by default (I-7).
+20. **Normal play is the campaign layer now; goldens are the classic game.** In normal play
+    `TitleScreen()` opens COMMAND (`game/campaign_hub.h`) instead of `Roster()` + SELECT MISSION:
+    offered missions from `data/campaign.json`'s pool, outfitting folded into the briefing, a ledger
+    after each sortie. A `--record` golden and its replays never see it (no campaign), so they still
+    pick a difficulty and replay byte-identical. Things that bit or will bite:
+    - **The sim reads exactly two pieces of campaign state:** the vehicle (`chopper_def`, set from the
+      upgrades by `CampaignSortieBegin()`) and the stockpile (`CampaignRefill()` at the four old ammo
+      sites, which is the old plain assignment outside a campaign sortie). Pilot stats reach nothing
+      in flight (I-1): the walk-away roll runs after `MissionResults()`, from `rng_world`.
+    - **`armor_left` is not in the sim digest** (adding it would move every golden's hash). It's 0
+      outside a campaign, so goldens can't notice; a campaign session's replay still pins it
+      indirectly through `status`/`HitTotal`.
+    - **A session's replay depends on `data/campaign.json`** (offers, prices), which no recording
+      hashes. Edit the rules and old sessions may not promote. Goldens don't read it.
+    - **Feeds can't reuse a golden's keys any more.** `tests/sessions.sh`/`campaign.sh` build feeds
+      with every `keypressed()` true (`mkfeed`), so keys are consumed strictly in order: pick an
+      offer, `l` to launch, Esc/down/ENTER to abort, spaces through the result screens. COMMAND ignores
+      stray spaces, which is what makes the count forgiving.
+    - **The 20 mission files are untouched.** Theatre, push and reward live in `data/campaign.json`,
+      because editing `data/missions/` changes the missions hash every recording checks.
+    (Phase 7 detail: issue #9.)

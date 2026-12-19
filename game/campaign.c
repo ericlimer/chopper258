@@ -60,12 +60,38 @@ static void fill_v1(Campaign *c, const CampaignDefaults *d)
     m->nbuildings = d->nbuildings < CAMPAIGN_MAX_BUILDINGS ? d->nbuildings : CAMPAIGN_MAX_BUILDINGS;
 }
 
+// Everything version 2 added: the purse, and a stockpile to draw on. Version 1
+// carried a stockpile but nothing ever drew on it (it was always empty), so a
+// version-1 save gets the starting one. Nothing won, nothing upgraded.
+static void fill_v2(Campaign *c, const CampaignDefaults *d)
+{
+    c->funds = d->funds > 0 ? d->funds : CAMPAIGN_START_FUNDS;
+    c->bombs = d->bombs > 0 ? d->bombs : CAMPAIGN_START_BOMBS;
+    c->missiles = d->missiles > 0 ? d->missiles : CAMPAIGN_START_MISSILES;
+    c->megabombs = d->megabombs > 0 ? d->megabombs : CAMPAIGN_START_MEGABOMBS;
+    c->won = 0;
+    c->state = CAMPAIGN_ONGOING;
+    for (int i = 0; i < CAMPAIGN_UPGRADES; i++) c->upgrades[i] = 0;
+}
+
 void campaign_new(Campaign *c, const CampaignDefaults *d, const CampaignPilot *roster)
 {
     memset(c, 0, sizeof *c);
     if (roster) memcpy(c->pilots, roster, sizeof c->pilots);
     else campaign_default_roster(c->pilots);
     fill_v1(c, d);
+    fill_v2(c, d);
+}
+
+const char *campaign_upgrade_key(int axis)
+{
+    static const char *const k[CAMPAIGN_UPGRADES] = { "armor", "capacity", "engine" };
+    return axis >= 0 && axis < CAMPAIGN_UPGRADES ? k[axis] : "?";
+}
+
+const char *campaign_state_name(CampaignState s)
+{
+    return s == CAMPAIGN_WON ? "won" : s == CAMPAIGN_LOST ? "lost" : "ongoing";
 }
 
 // ----------------------------------------------------------- migration ----
@@ -80,8 +106,15 @@ static bool migrate_0_to_1(Campaign *c, const CampaignDefaults *d, char *err, si
     return true;
 }
 
+static bool migrate_1_to_2(Campaign *c, const CampaignDefaults *d, char *err, size_t errlen)
+{
+    (void) err; (void) errlen;
+    fill_v2(c, d);      // version 1 had no economy; its (always empty) stockpile is filled
+    return true;
+}
+
 typedef bool (*MigrateStep)(Campaign *, const CampaignDefaults *, char *, size_t);
-static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1 };
+static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1, migrate_1_to_2 };
 
 bool campaign_migrate(Campaign *c, int from, const CampaignDefaults *d, char *err, size_t errlen)
 {
@@ -161,6 +194,12 @@ char *campaign_write(const Campaign *c, size_t *len)
         (int) c->sorties, (int) c->survived, (int) c->score);
     put(&o, "  \"stockpile\": { \"bombs\": %d, \"missiles\": %d, \"megabombs\": %d },\n",
         c->bombs, c->missiles, c->megabombs);
+    put(&o, "  \"economy\": { \"funds\": %d, \"won\": %d, \"state\": \"%s\" },\n",
+        (int) c->funds, (int) c->won, campaign_state_name(c->state));
+    put(&o, "  \"chopper\": {");
+    for (int i = 0; i < CAMPAIGN_UPGRADES; i++)
+        put(&o, "%s \"%s\": %d", i ? "," : "", campaign_upgrade_key(i), c->upgrades[i]);
+    put(&o, " },\n");
     put(&o, "  \"offered\": [");
     for (int i = 0; i < c->noffered; i++) put(&o, "%s%d", i ? ", " : "", c->offered[i]);
     put(&o, "],\n  \"current_map\": %d,\n  \"maps\": [\n", c->current_map);
@@ -390,10 +429,39 @@ static bool read_v0(Rd *r, Campaign *c)
     return true;
 }
 
+// Version 2's additions: the purse and the chopper.
+static bool read_v2_parts(Rd *r, Campaign *c)
+{
+    static const char *const eco_keys[] = { "funds", "won", "state", NULL };
+    static const char *const chop_keys[] = { "armor", "capacity", "engine", NULL };
+    int o = need(r, 0, "save", "economy");
+    if (o < 0 || !only_keys(r, o, "economy", eco_keys)) return false;
+    if (!get_i32(r, o, "economy", "funds", 0, INT32_MAX, &c->funds)) return false;
+    if (!get_i32(r, o, "economy", "won", 0, INT32_MAX, &c->won)) return false;
+    int s = need(r, o, "economy", "state");
+    if (s < 0) return false;
+    if (json_eq(r->j, s, "ongoing")) c->state = CAMPAIGN_ONGOING;
+    else if (json_eq(r->j, s, "won")) c->state = CAMPAIGN_WON;
+    else if (json_eq(r->j, s, "lost")) c->state = CAMPAIGN_LOST;
+    else return fail(r, "economy.state: expected \"ongoing\", \"won\" or \"lost\"");
+
+    o = need(r, 0, "save", "chopper");
+    if (o < 0 || !only_keys(r, o, "chopper", chop_keys)) return false;
+    for (int i = 0; i < CAMPAIGN_UPGRADES; i++)
+        if (!get_i16(r, o, "chopper", campaign_upgrade_key(i), 0, CAMPAIGN_UPGRADE_MAX, &c->upgrades[i]))
+            return false;
+    return true;
+}
+
+// Versions 1 and 2 (2 adds "economy" and "chopper").
 static bool read_v1(Rd *r, Campaign *c)
 {
-    static const char *const keys[] = { "version", "name", "seed", "rng", "counters", "stockpile",
-                                        "offered", "current_map", "maps", "pilots", NULL };
+    static const char *const keys1[] = { "version", "name", "seed", "rng", "counters", "stockpile",
+                                         "offered", "current_map", "maps", "pilots", NULL };
+    static const char *const keys2[] = { "version", "name", "seed", "rng", "counters", "stockpile",
+                                         "economy", "chopper",
+                                         "offered", "current_map", "maps", "pilots", NULL };
+    const char *const *keys = r->version >= 2 ? keys2 : keys1;
     static const char *const rng_keys[] = { "world", "play", NULL };
     static const char *const cnt_keys[] = { "sorties", "survived", "score", NULL };
     static const char *const stk_keys[] = { "bombs", "missiles", "megabombs", NULL };
@@ -448,7 +516,7 @@ static bool read_v1(Rd *r, Campaign *c)
         return fail(r, "pilots: expected exactly %d pilots", CAMPAIGN_PILOTS);
     for (int i = 0; i < CAMPAIGN_PILOTS; i++)
         if (!read_pilot(r, json_at(r->j, a, i), i, &c->pilots[i])) return false;
-    return true;
+    return r->version < 2 || read_v2_parts(r, c);
 }
 
 bool campaign_read(const char *text, size_t len, const CampaignDefaults *d,
@@ -484,7 +552,9 @@ bool campaign_equal(const Campaign *a, const Campaign *b)
         a->rng_play != b->rng_play || a->sorties != b->sorties || a->survived != b->survived ||
         a->score != b->score || a->bombs != b->bombs || a->missiles != b->missiles ||
         a->megabombs != b->megabombs || a->noffered != b->noffered ||
-        a->current_map != b->current_map || a->nmaps != b->nmaps)
+        a->current_map != b->current_map || a->nmaps != b->nmaps ||
+        a->funds != b->funds || a->won != b->won || a->state != b->state ||
+        memcmp(a->upgrades, b->upgrades, sizeof a->upgrades))
         return false;
     if (memcmp(a->offered, b->offered, (size_t) a->noffered * sizeof a->offered[0])) return false;
     for (int i = 0; i < a->nmaps; i++) {
@@ -564,6 +634,10 @@ static void t_campaign(Campaign *c)
     c->megabombs = (int16_t) t_range(0, INT16_MAX);
     c->noffered = (int) t_range(0, CAMPAIGN_MAX_OFFERED);
     for (int i = 0; i < c->noffered; i++) c->offered[i] = (int16_t) t_range(0, INT16_MAX);
+    c->funds = (int32_t) t_range(0, INT32_MAX);
+    c->won = (int32_t) t_range(0, INT32_MAX);
+    c->state = (CampaignState) t_range(0, 2);
+    for (int i = 0; i < CAMPAIGN_UPGRADES; i++) c->upgrades[i] = (int16_t) t_range(0, CAMPAIGN_UPGRADE_MAX);
     c->nmaps = (int) t_range(1, CAMPAIGN_MAX_MAPS);
     c->current_map = (int) t_range(0, c->nmaps - 1);
     for (int i = 0; i < c->nmaps; i++) {

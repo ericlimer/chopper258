@@ -1,10 +1,12 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "No craters",
   "seed": "9e3779b97f4a7c17",
   "rng": { "world": "9e3779b97f4a7c17", "play": "c2b2ae3d27d4eb4d" },
   "counters": { "sorties": 0, "survived": 0, "score": 0 },
-  "stockpile": { "bombs": 0, "missiles": 0, "megabombs": 0 },
+  "stockpile": { "bombs": 600, "missiles": 20, "megabombs": 20 },
+  "economy": { "funds": 300, "won": 0, "state": "ongoing" },
+  "chopper": { "armor": 0, "capacity": 0, "engine": 0 },
   "offered": [],
   "current_map": 0,
   "maps": [

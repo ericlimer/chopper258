@@ -66,6 +66,11 @@ bool         harness_entity_selftest(void);    // --entity-selftest
 bool         harness_mission_selftest(void);   // --mission-selftest
 bool         harness_campaign_selftest(void);  // --campaign-selftest: save round trips
 const char  *harness_campaign_check(void);     // --campaign-check FILE: read, print canonical
+// --pilot rookie|veteran: whoever is picked at the roster flies with a rookie's
+// or a maxed-out veteran's record (1 / 2; 0 = as saved). tests/pilots.sh replays
+// goldens both ways: the sim digest must not care (I-1).
+int          harness_pilot_override(void);
+bool         harness_campaign_sim(void);       // --campaign-sim: whole campaigns, on paper
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);

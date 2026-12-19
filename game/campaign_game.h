@@ -24,12 +24,14 @@
 // migration (its roster is a version-0 campaign). It is never written again.
 
 #include "campaign.h"
+#include "campaign_rules.h"
 #include <errno.h>
 #include <sys/stat.h>
 
 #define CAMPAIGN_SLOTS 6
 
 static Campaign *cur_campaign;       // the campaign being played; NULL in a golden
+static const CampaignRules *camp_rules;   // data/campaign.json (Phase 7, game/campaign_hub.h)
 static int       cur_campaign_slot;  // 1..CAMPAIGN_SLOTS
 // A save read at an older version is copied aside (campaign<N>.json.v<from>)
 // the first time it is overwritten, in case the migration got something wrong.
@@ -52,6 +54,12 @@ static void campaign_defaults(CampaignDefaults *d, const char *name)
     }
     d->front_line = d->nbases ? (int16_t) (d->base_screens[0] + 1) : 0;
     d->nbuildings = MapBuildings;
+    if (camp_rules) {   // ( Phase 7: the starting purse and stockpile are data )
+        d->funds = camp_rules->start_funds;
+        d->bombs = camp_rules->start_stock[0];
+        d->missiles = camp_rules->start_stock[1];
+        d->megabombs = camp_rules->start_stock[2];
+    }
 }
 
 // The folder (made if `create`). Never fails to name one: without HOME it is
@@ -216,8 +224,13 @@ static void campaign_draw_slot(int i, const CampaignSlot *s)
         setcolor(2);
         if (s->from < CAMPAIGN_VERSION)
             snprintf(buf, sizeof buf, "an older save: updated when you play it");
+        else if (s->c.state == CAMPAIGN_LOST)   // ( Phase 7: where the campaign stands )
+            snprintf(buf, sizeof buf, "lost, %d won first", (int) s->c.won);
+        else if (s->c.state == CAMPAIGN_WON)
+            snprintf(buf, sizeof buf, "$%d, the map is won, %d won", (int) s->c.funds, (int) s->c.won);
         else
-            snprintf(buf, sizeof buf, "%d point%s", (int) s->c.score, s->c.score == 1 ? "" : "s");
+            snprintf(buf, sizeof buf, "$%d, front line at screen %d, %d won", (int) s->c.funds,
+                     s->c.maps[s->c.current_map].front_line, (int) s->c.won);
         fit_text(buf, 250);
         outtextxy(37, y + 10, buf);
     } else if (s->state == 0) {
@@ -370,15 +383,7 @@ void CampaignSaveRoster(void)
     campaign_save(cur_campaign, cur_campaign_slot);
 }
 
-// A mission (not practice) just ended; Save() follows and writes it.
-void CampaignSortieEnded(bool alive, int score)
-{
-    if (!cur_campaign) return;
-    if (cur_campaign->sorties < INT32_MAX) cur_campaign->sorties++;
-    if (alive && cur_campaign->survived < INT32_MAX) cur_campaign->survived++;
-    int64_t s = (int64_t) cur_campaign->score + score;
-    cur_campaign->score = (int32_t) (s > INT32_MAX ? INT32_MAX : s < INT32_MIN ? INT32_MIN : s);
-}
+// ( CampaignSortieEnded(): game/campaign_hub.h, Phase 7 )
 
 // --campaign-check FILE: read a save (any version, migrating it) and print it as
 // this build would write it. Exit 2, saying why, if it doesn't read.
