@@ -122,8 +122,19 @@ for f in zero-craters max-craters; do
         || fail "$f: the sortie didn't settle"
     pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "missions": 2,' \
         || fail "$f: the roster wasn't saved"
-    [ "$(grep -c '^        \[' "$saves/campaign1.json")" = "$(grep -c '^        \[' "$fx/$f.json")" ] \
-        || fail "$f: lost its craters"
+    # Phase 8: craters persist by the policy (data/campaign.json): none stay
+    # none; the cap's 200 come back as the newest 120, each a size smaller
+    # (the enemy's turn lets the ground settle), none under the threshold.
+    want=0; [ "$f" = max-craters ] && want=120
+    [ "$(grep -c '^        \[' "$saves/campaign1.json")" = "$want" ] \
+        || fail "$f: kept $(grep -c '^        \[' "$saves/campaign1.json") craters, not $want"
+    if [ "$f" = max-craters ]; then
+        grep '^        \[' "$saves/campaign1.json" | awk -F'[][, ]+' '$6 < 6 { bad = 1 } END { exit bad }' \
+            || fail "$f: kept a crater under the policy's threshold"
+        last_in="$(grep '^        \[' "$fx/$f.json" | tail -n 1 | awk -F'[][, ]+' '{ print $2, $3, $4, $5, $6 - 1 }')"
+        last_out="$(grep '^        \[' "$saves/campaign1.json" | tail -n 1 | awk -F'[][, ]+' '{ print $2, $3, $4, $5, $6 }')"
+        [ "$last_in" = "$last_out" ] || fail "$f: the newest crater didn't come back one size smaller ($last_in vs $last_out)"
+    fi
 done
 ok
 
@@ -208,6 +219,29 @@ sed 's/"capacity": 0/"capacity": 1/' "$fx/zero-craters.json" >"$saves/campaign1.
 play --no-session --feed "$tmp/sortie.feed" || fail "the capacity sortie exited non-zero"
 grep -q '"stockpile": { "bombs": 400, "missiles": 13, "megabombs": 13 }' "$saves/campaign1.json" \
     || fail "capacity 1 didn't load 200 bombs, 7 missiles and 7 mega bombs"
+ok
+
+# 10. I-7: one value switches crater persistence off and nothing else breaks.
+#     The same sortie with "persist": false keeps the save's 200 craters
+#     exactly as they were (a save written with craters on loads with them
+#     off), and a save written with them off plays with them back on.
+data="$(cd "$here/../data" && pwd)"
+rm -rf "$tmp/nocraters"; cp -R "$data" "$tmp/nocraters"
+sed -i.bak 's/"persist": true/"persist": false/' "$tmp/nocraters/campaign.json"
+fresh
+cp "$fx/max-craters.json" "$saves/campaign1.json"
+play --data "$tmp/nocraters" --feed "$tmp/sortie.feed" || fail "craters off: normal play exited non-zero"
+rec="$(ls "$sessions"/*_m[0-9][0-9]-killed-*.rec 2>/dev/null)"
+[ -n "$rec" ] || fail "craters off: no sortie was flown"
+play --data "$tmp/nocraters" --replay "$rec" || fail "craters off: the sortie doesn't replay"
+diff <(grep '^        \[' "$fx/max-craters.json") <(grep '^        \[' "$saves/campaign1.json") >"$tmp/log" \
+    || fail "craters off: the save's craters changed"
+grep -q '"sorties": 1, "survived": 0' "$saves/campaign1.json" || fail "craters off: the sortie wasn't counted"
+cp "$saves/campaign1.json" "$tmp/written-off.json"
+fresh
+cp "$tmp/written-off.json" "$saves/campaign1.json"
+play --no-session --feed "$tmp/sortie.feed" || fail "a save written with craters off doesn't play with them on"
+grep -q '"sorties": 2, "survived": 0' "$saves/campaign1.json" || fail "craters back on: the sortie wasn't counted"
 ok
 
 echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"

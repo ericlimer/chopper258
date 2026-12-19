@@ -47,6 +47,8 @@ static void run_game_thread();
 static Map *load_world_map(void);
 static EntityDefs *load_entity_defs(void);
 static Missions *load_missions(void);
+static Missions *load_operations(void);
+bool game_set_operations(const Missions *ops, char *err, size_t errlen);   // game/campaign_hub.h
 static CampaignRules *load_campaign_rules(void);
 bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen);   // game/campaign_hub.h
 int  game_campaign_sim(const CampaignRules *r);                                    // game/campaign_hub.h
@@ -92,6 +94,14 @@ int main(int argc, char **argv)
             exit(2);
         }
         harness_set_missions_hash(ms->hash);
+        // Phase 8: the campaign's own operations (recaptures, on-demand defences).
+        // Only COMMAND offers them, so no golden reads them and no recording
+        // hashes them (like data/campaign.json).
+        Missions *ops = load_operations();
+        if (!game_set_operations(ops, err, sizeof err)) {
+            fprintf(stderr, "chopper258: bad operation content: %s\n", err);
+            exit(2);
+        }
     }
     // The campaign layer's rules (Phase 7): data/campaign.json, checked against
     // the missions just loaded.
@@ -244,6 +254,21 @@ static Missions *load_missions(void)
     Missions *ms = missions_load(path, err, sizeof err);
     if (!ms) {
         fprintf(stderr, "chopper258: cannot load the missions: %s\n", err);
+        exit(2);
+    }
+    return ms;
+}
+
+// Campaign operations (Phase 8): data/operations/*.json, missions in the same
+// format that only the campaign offers.
+static Missions *load_operations(void)
+{
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/operations", dir);
+    Missions *ms = missions_load(path, err, sizeof err);
+    if (!ms) {
+        fprintf(stderr, "chopper258: cannot load the operations: %s\n", err);
         exit(2);
     }
     return ms;

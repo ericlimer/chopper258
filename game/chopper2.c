@@ -346,6 +346,7 @@ void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 // Campaigns: the save, the CAMPAIGNS screen, the roster's home (Phase 6).
 #include "campaign_game.h"
 #include "campaign_hub.h"      // ( Phase 7: COMMAND, outfitting, the ledger )
+#include "campaign_world.h"    // ( Phase 8: the living world in flight )
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -594,6 +595,7 @@ void CheckBuildings() // ( Check to see if Buildings are blown up )
 
                   break;
     }  // ( of onscreen )
+    CampaignDefensesCheck(); // ( Phase 8: the player's emplacements )
 }
 
 void dostatus2()
@@ -1259,6 +1261,7 @@ void Doscreen()
   write_str_i16("AMMO:",ammo);
   dostatus();
   DoHoles();
+  CampaignWorldScreen(); // ( Phase 8: the player's emplacements, the enemy's raid )
 }
 
 void Autopilot()
@@ -1358,6 +1361,7 @@ void Enemyshoot()
             }
             break;
     }
+    CampaignDefensesFire(); // ( Phase 8: the guns the player built )
 } 
 
 void CheckGround()
@@ -1715,6 +1719,21 @@ void CalcTime()
 void Rearm()
 {
     nosound();
+    if (!CampaignPadWorks(onscreen)) // ( Phase 8: a fallen base rearms nobody, but you can land on it )
+    {
+        gotoxy (1,1);
+        writeln_str("Safe landing. No base left.");
+        delay (2000);
+        gotoxy (1,2);
+        writeln_str("Are you returning? (Y/N) ");
+        keyhit = readkey();
+        if ((keyhit == 'Y') || (keyhit == 'y')) quit = true;
+        else {
+            gotoxy (1,2);
+            writeln_str("                               ");
+        }
+        return;
+    }
     gotoxy (1,1);
     writeln_str("Safe landing. Rearmed. ");
     delay (2000);
@@ -2360,6 +2379,7 @@ void Start()
         x = 75;
         y = 148;
     }
+    CampaignWorldBegin(); // ( Phase 8: the save's buildings, craters, guns; take off from a standing base )
 
     if (strcmp(scene, "day") == 0) {
         setgraphmode (2);

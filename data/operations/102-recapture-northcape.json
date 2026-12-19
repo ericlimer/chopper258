@@ -1,0 +1,35 @@
+{
+  "id": 102,
+  "name": "RECAPTURE NORTHCAPE",
+  "verb": "base_recapture",
+  "advisory_difficulty": 3,
+  "offer_slot": 1,
+  "briefing": {
+    "text": "NorthCape Base has fallen. One enemy helicopter is guarding it, 12 miles east of Ocale. Fly out, shoot it down, and land on the NorthCape pad. The base is yours again once you are standing on it and the guard is not flying over it. The repairs come out of your funds after you land."
+  },
+  "setup": [
+    {"spawn": "heli", "x": 3900, "y": 50, "tag": 1}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "screen": 15, "entity_dead": "heli"},
+      "text": [" NorthCape Base is ours again. The",
+               "flag is back up. It is a little",
+               "singed, but so is everyone."],
+      "score": 90, "hate": 0 },
+    { "when": {"pilot_alive": true, "screen": 15, "entity_alive": "heli"},
+      "text": [" You landed at NorthCape with the",
+               "guard still overhead. He is now",
+               "reporting you as a trespasser."],
+      "score": 10, "hate": 2 },
+    { "when": {"pilot_alive": true, "not": {"screen": 15}},
+      "text": [" NorthCape is still in enemy hands.",
+               "You were supposed to land there.",
+               "It was the whole mission."],
+      "score": 5, "hate": 2 },
+    { "when": {"pilot_alive": false},
+      "text": [" You died trying to take back",
+               "NorthCape. Your name will go on",
+               "the list, which is getting long."],
+      "score": 2, "hate": -1 }
+  ]
+}

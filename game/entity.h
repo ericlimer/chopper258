@@ -69,6 +69,7 @@ typedef struct Entity {
 enum {
     EF_LEGACY = 1 << 0, // one of the four permanent slots (never freed)
     EF_PLACED = 1 << 1, // spawned from a map placement
+    EF_RAID   = 1 << 2, // a campaign reinforcement flying out to meet the sortie (Phase 8)
 };
 
 typedef struct EntityPool {

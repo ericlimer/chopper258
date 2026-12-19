@@ -45,7 +45,7 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h \
 	 game/mission.h game/mission_game.h game/mission_selftest.h tests/legacy/missions_legacy.h \
 	 game/campaign.h game/campaign_game.h game/vehicle.h game/campaign_rules.h game/campaign_hub.h \
-	 game/crater.h
+	 game/crater.h game/campaign_world.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
 	game/entity.h game/entity_def.h game/mission.h game/campaign.h game/campaign_rules.h \
 	base/input.h base/sound.h base/render.h
