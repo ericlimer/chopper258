@@ -35,6 +35,7 @@ bin/game/entity.c.o: game/entity.c game/entity.h
 bin/game/entity_def.c.o: game/entity_def.c game/entity_def.h base/json.h base/harness.h
 bin/game/mission.c.o: game/mission.c game/mission.h base/json.h base/harness.h
 bin/game/campaign.c.o: game/campaign.c game/campaign.h base/json.h
+bin/game/vehicle.c.o: game/vehicle.c game/vehicle.h
 bin/base/sound_arbiter.c.o: base/sound_arbiter.c base/sound_arbiter.h base/turbo.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
@@ -42,7 +43,7 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h \
 	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h \
 	 game/mission.h game/mission_game.h game/mission_selftest.h tests/legacy/missions_legacy.h \
-	 game/campaign.h game/campaign_game.h
+	 game/campaign.h game/campaign_game.h game/vehicle.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
 	game/entity.h game/entity_def.h game/mission.h game/campaign.h \
 	base/input.h base/sound.h base/render.h
@@ -63,6 +64,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 			    bin/game/entity_def.c.o \
 			    bin/game/mission.c.o \
 			    bin/game/campaign.c.o \
+			    bin/game/vehicle.c.o \
 			    bin/base/sound_arbiter.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
@@ -80,7 +82,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
         base/json.c game/map.c game/terrain_model.c game/terrain_model_dump.c \
-        game/entity.c game/entity_def.c game/mission.c game/campaign.c base/sound_arbiter.c
+        game/entity.c game/entity_def.c game/mission.c game/campaign.c game/vehicle.c base/sound_arbiter.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \

@@ -24,6 +24,7 @@
 #include "game/terrain_model.h"
 #include "game/entity.h"
 #include "game/entity_def.h"
+#include "game/vehicle.h"
 #include "base/sound_arbiter.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
@@ -34,7 +35,7 @@
 // *)
 
 #define MaxBomb ((int16_t) 100)
-#define MaxSpeed ((int16_t) 12)
+// ( MaxSpeed (12) moved into the vehicle definition, game/vehicle.h -- I-1 )
 #define MaxSoldiers ((int16_t) 25)
 #define MaxHoles ((int16_t) 200)
 
@@ -233,6 +234,12 @@ static Entity *SoldierSpawn() // ( was inc(&totalmen); sold[totalmen] := ... )
     return e;
 }
 bool auto_; // { auto pilot }
+
+// ( Phase 7: the flight constants are the vehicle's (game/vehicle.h). Input()
+//   reads them from here; only the vehicle and its upgrades set it, never the
+//   pilot (I-1). armor_left is the plates still on this sortie's chopper. )
+static VehicleDef chopper_def;
+int16_t armor_left;
 
 
 int16_t pilnum; // { pilot number }
@@ -677,19 +684,19 @@ void Input()
   switch (keyhit)
   {
     case '8': case 72 :
-              yv = yv - 0.5;
+              yv = yv - chopper_def.thrust;
               if (landed == 2) 
               {
                   landed = 1;
-                  yv = yv - 0.5;
+                  yv = yv - chopper_def.takeoff_kick;
                   gotoxy(1,1);
                   writeln_str("TAKE OFF              ");
               }
               break;
 
-    case '4':case 75 :  xv = xv - 0.5; break;
-    case '6':case 77 :  xv = xv + 0.5; break;
-    case '2':case 80 :  yv = yv + 0.5; break;
+    case '4':case 75 :  xv = xv - chopper_def.thrust; break;
+    case '6':case 77 :  xv = xv + chopper_def.thrust; break;
+    case '2':case 80 :  yv = yv + chopper_def.thrust; break;
 
      case 'a':case 'A':
              gotoxy (1,1);
@@ -838,13 +845,13 @@ void Input()
    } // ( of case KeyHit )
   if (landed == 0) // (* if gear up *)
   {
-      if (xv > MaxSpeed) xv = MaxSpeed;
-      if (xv < -MaxSpeed) xv = -MaxSpeed;
+      if (xv > chopper_def.max_speed) xv = chopper_def.max_speed;
+      if (xv < -chopper_def.max_speed) xv = -chopper_def.max_speed;
   }
    else
    {
-       if (xv > MaxSpeed) xv = MaxSpeed*0.75;
-       if (xv < -MaxSpeed) xv = -MaxSpeed*0.75;
+       if (xv > chopper_def.max_speed) xv = chopper_def.max_speed*chopper_def.gear_factor;
+       if (xv < -chopper_def.max_speed) xv = -chopper_def.max_speed*chopper_def.gear_factor;
    }
  }
 
@@ -2324,6 +2331,7 @@ void* gamecode(void *arg)
 
     sounds = 2;
     aeject = true;
+    chopper_def = vehicle_stock();
     del = 25;
     mousee = false;
     OpenUpfile();
