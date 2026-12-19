@@ -442,8 +442,8 @@ static void BuildScreen(void)
         char funds[24];
         snprintf(funds, sizeof funds, "$%d", (int) cur_campaign->funds);
         say(312 - text_measure(4, funds), 6, 3, "%s", funds);
-        say(8, 20, 1, "Emplacements shoot at enemy helicopters on their screen.");
-        say(8, 30, 1, "A blast that takes one apart loses it until it's repaired.");
+        say(8, 20, 1, "Guns shoot at enemy helicopters on their screen.");
+        say(8, 30, 1, "Blown apart, a gun is lost until it's repaired.");
         if (n == 0) say(16, 50, 1, "Nothing to build: every slot behind the line is taken.");
         for (int i = 0; i < n; i++) {
             say(12, 50 + i * 12, 1, "%d) %s", i + 1, opt[i].label);
@@ -500,9 +500,12 @@ static void hub_draw(int sel)
     hub_world_line(112);
 
     if (c->state == CAMPAIGN_LOST) {
-        say(8, 120, 3, "CAMPAIGN LOST");
-        say(8, 132, 1, "No pilots left, and no money to hire one.");
-        say(8, 142, 1, "The General has taken up gardening.");
+        bool bases_left = false;
+        for (int i = 0; i < m->nbases; i++) bases_left |= m->bases[i].state != BASE_DESTROYED;
+        say(8, 124, 3, "CAMPAIGN LOST");
+        say(8, 136, 1, bases_left || m->nbases == 0 ? "No pilots left, and no money to hire one."
+                                                   : "Every base is gone. There is nowhere to land.");
+        say(8, 146, 1, "The General has taken up gardening.");
         hub_prompt("P roster   Esc quit");
         return;
     }
@@ -516,9 +519,11 @@ static void hub_draw(int sel)
         int d = ms->advisory_difficulty >= 1 && ms->advisory_difficulty <= 4 ? ms->advisory_difficulty : 0;
         const char *id = ms->name;
         while (*id && (*id < '0' || *id > '9')) id++;   // "MISSION  7A" -> "7A"
+        if (!*id) id = "OP";                            // ( an operation: "RECAPTURE OCALE" )
+        const char *verb = strncmp(ms->verb, "base_", 5) == 0 ? ms->verb + 5 : ms->verb;
         say(12, y, 1, "%d)", k + 1);
         say(28, y, 1, "%s", id);
-        say(56, y, 1, "%s", ms->verb);
+        say(56, y, 1, "%s", verb);
         say(152, y, 2, "%s", rating_name[d]);
         say(212, y, 1, "$%d", e->reward);
         if (e->push) say(244, y, 3, "PUSH");
@@ -529,7 +534,7 @@ static void hub_draw(int sel)
         if (k == sel) { setcolor(3); rectangle(8, (int16_t) (y - 2), 312, (int16_t) (y + 10)); }
     }
     if (hub_msg[0]) { hub_prompt("%s", hub_msg); hub_msg[0] = 0; }
-    else hub_prompt("1-%d brief   B build   R recruit $%d   P roster   Esc quit", c->noffered, camp_rules->recruit_price);
+    else hub_prompt("1-%d brief  B build  R hire $%d  P roster  Esc quit", c->noffered, camp_rules->recruit_price);
 }
 
 // Returns the offer picked (0-based).
@@ -647,7 +652,11 @@ static void outfit_draw(const Outfit *o, int sel)
     cleardevice();
     settextstyle(2, 0, 4);
     int d = o->m->advisory_difficulty >= 1 && o->m->advisory_difficulty <= 4 ? o->m->advisory_difficulty : 0;
-    say(6, 2, 2, "%s : %s, %s", o->m->name, o->m->verb, rating_name[d]);
+    char title[96];
+    snprintf(title, sizeof title, "%s : %s, %s", o->m->name, o->m->verb, rating_name[d]);
+    if (text_measure(4, title) > 240)   // ( Phase 8: an operation's long name: drop the verb )
+        snprintf(title, sizeof title, "%s : %s", o->m->name, rating_name[d]);
+    say(6, 2, 2, "%s", title);
     outfit_funds();
     // the briefing, in a box as tall as it needs (it wraps itself, fact 16)
     int lines = text_line_count(4, 304, o->m->briefing);
@@ -657,7 +666,7 @@ static void outfit_draw(const Outfit *o, int sel)
     rectangle(2, 12, 317, (int16_t) bottom);
     text_box(8, 15, 304, bottom - 16, &body, o->m->briefing);
     if (o->e->recaptures != NO_SCREEN)
-        say(6, bottom + 3, 2, "Screen %d.  Retaking it costs $%d, paid when you land.", o->e->theatre,
+        say(6, bottom + 3, 2, "Screen %d.  Retaking it costs $%d when you land.", o->e->theatre,
             camp_rules->recapture_price);
     else
         say(6, bottom + 3, 2, "Screen %d.  Reward $%d%s", o->e->theatre, o->e->reward,
