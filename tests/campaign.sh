@@ -169,6 +169,7 @@ ok
 
 # 7. The rules, on paper; and bad rules refused.
 "$BIN" --no-session --campaign-sim >"$tmp/log" 2>&1 || fail "the campaign sim"
+cp "$tmp/log" "$tmp/sim.log"
 grep -q '^perfect commander: .*won after' "$tmp/log" || fail "the perfect commander didn't win"
 grep -q '^hopeless commander: lost' "$tmp/log" || fail "the hopeless commander didn't lose"
 data="$(cd "$here/../data" && pwd)"
@@ -242,6 +243,41 @@ fresh
 cp "$tmp/written-off.json" "$saves/campaign1.json"
 play --no-session --feed "$tmp/sortie.feed" || fail "a save written with craters off doesn't play with them on"
 grep -q '"sorties": 2, "survived": 0' "$saves/campaign1.json" || fail "craters back on: the sortie wasn't counted"
+ok
+
+# 11. The world in flight (Phase 8). The home flight again, from saves that
+#     differ in one thing each; every one must fly a different trail from
+#     the stock save's (they change what the sim sees), and come back saved.
+#     a. Ocale's gun (slot 11) already destroyed: it isn't there, and stays down.
+gun="$(fly_home 's/"buildings": \[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0\]/"buildings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]/')"
+cmp -s "$tmp/stock.digest" "$gun" && fail "a destroyed building was back in the air"
+grep -q '"buildings": \[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0\]' "$saves/campaign1.json" || fail "the destroyed gun didn't stay destroyed"
+#     b. A crater on screen 3, east of the pad: drawn back, and still there
+#        after (a size smaller: the enemy's turn settles the ground).
+hole="$(fly_home 's/"craters": \[\]/"craters": [[3, 2, 250, 186, 9]]/')"
+cmp -s "$tmp/stock.digest" "$hole" && fail "a saved crater wasn't drawn back in the sortie"
+grep -q '^        \[3, 2, 250, 186, 8\]$' "$saves/campaign1.json" || fail "the saved crater didn't come back one size smaller"
+#     c. An emplacement the player built, in screen 3's slot at x 125: drawn
+#        (the frame channel moves), and still standing after.
+emp="$(fly_home 's/"defenses": \[\]/"defenses": [[3, 125, 0]]/')"
+cmp -s "$tmp/stock.digest" "$emp" && fail "the emplacement wasn't drawn"
+grep -q '"defenses": \[\[3, 125, 0\]\]' "$saves/campaign1.json" || fail "the emplacement didn't come home standing"
+#     d. Ocale Base has fallen: the sortie takes off from NorthCape (where the
+#        same keys set it back down on a pad that still rearms), and the
+#        fallen base stays fallen.
+nc="$(fly_home 's/{ "screen": 3, "state": "intact" }/{ "screen": 3, "state": "destroyed" }/; s/"buildings": \[0,/"buildings": [1,/')"
+cmp -s "$tmp/stock.digest" "$nc" && fail "with Ocale down the sortie still took off from Ocale"
+grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the NorthCape sortie didn't come home"
+grep -q '{ "screen": 3, "state": "destroyed" }' "$saves/campaign1.json" || fail "the fallen base came back by itself"
+ok
+
+# 12. The rules on paper again, Phase 8's parts: a base threatened, left
+#     alone, fallen and retaken; one defended; and the soak, 50 enemy turns
+#     with nobody flying, in bounds every turn (the exit criterion).
+grep -q '^base taken and retaken: threatened, fell, recaptured' "$tmp/sim.log" || fail "the base wasn't taken and retaken"
+grep -q '^base defended: the attack broken' "$tmp/sim.log" || fail "the defence didn't hold"
+grep -q '^soak: 100 runs:' "$tmp/sim.log" || fail "the soak didn't run"
+grep -q '^steady commanders:' "$tmp/sim.log" || fail "the steady commanders didn't run"
 ok
 
 echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"
