@@ -8,8 +8,9 @@
 #     craters and a third have the cap (I-7).
 #  2. The fixtures in tests/campaign/ are canonical (they read back as written),
 #     and older saves migrate to the current version exactly as their .expected
-#     files say: version 0 (the old pilots.txt roster, as JSON) and version 1
-#     (Phase 6's save, before the economy).
+#     files say: version 0 (the old pilots.txt roster, as JSON), version 1
+#     (Phase 6's save, before the economy) and version 2 (Phase 7's, before the
+#     living world: its rectangle craters read as bomb craters).
 #  3. Bad saves are refused with a message, not guessed at.
 #  4. A save with no craters and one with the crater cap both play: picked at
 #     the CAMPAIGNS screen, each flies a sortie from COMMAND (Phase 7) that
@@ -61,7 +62,7 @@ for f in zero-craters max-craters; do
     cmp -s "$tmp/out" "$fx/$f.json" || { diff "$fx/$f.json" "$tmp/out" >"$tmp/log"; fail "$f.json isn't canonical"; }
 done
 [ "$(grep -c '^        \[' "$fx/max-craters.json")" = 200 ] || fail "max-craters.json doesn't have 200 craters"
-for v in v0 v1; do
+for v in v0 v1 v2; do
     check "$fx/$v.json" >"$tmp/out" 2>"$tmp/log" || fail "a $v save doesn't load through the migration"
     diff -u "$fx/$v.expected" "$tmp/out" >"$tmp/log" || fail "the $v migration changed (diff above)"
 done
@@ -73,7 +74,7 @@ refuse() {   # <what it should say> <sed expression>
     if check "$tmp/bad.json" >/dev/null 2>"$tmp/log"; then fail "accepted a save with $1"; fi
     grep -q "$1" "$tmp/log" || fail "refused, but without saying \"$1\""
 }
-refuse 'newer chopper258'       's/"version": 2/"version": 3/'
+refuse 'newer chopper258'       's/"version": 3/"version": 4/'
 refuse '"ongoing", "won" or "lost"' 's/"state": "ongoing"/"state": "winning"/'
 refuse 'from 0 to 3'            's/"engine": 0/"engine": 4/'
 refuse 'missing "economy"'      '/"economy"/d'
@@ -81,6 +82,9 @@ refuse 'missing "version"'      '/"version"/d'
 refuse 'unknown key "gold"'     's/"offered": \[\]/"gold": 5, "offered": []/'
 refuse 'at most 200'            "s/\"craters\": \[\]/\"craters\": [$(printf '[0,0,0,0,0],%.0s' $(seq 200))[0,0,0,0,0]]/"
 refuse 'intact'                 's/"state": "intact"/"state": "smouldering"/'
+refuse 'kind 1-3'               's/"craters": \[\]/"craters": [[3, 7, 100, 100, 5]]/'
+refuse 'destroyed 0\/1'         's/"defenses": \[\]/"defenses": [[3, 125, 2]]/'
+refuse 'from 0 to 99'           's/"reinforcements": 0/"reinforcements": 100/'
 refuse "can't be zero"          's/"world": "[0-9a-f]*"/"world": "0"/'
 refuse 'exactly 6 pilots'       '/"name": "Gef"/d'
 refuse 'longer than 20'         's/"The Rookie"/"The Rookie Who Ate Paste"/'
@@ -145,7 +149,7 @@ ok
 fresh
 cp "$fx/v0.json" "$saves/campaign1.json"
 play --no-session --feed "$tmp/quit.feed" || fail "playing a version-0 save exited non-zero"
-grep -q '"version": 2,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
+grep -q '"version": 3,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
 cmp -s "$fx/v0.json" "$saves/campaign1.json.v0" || fail "the version-0 save wasn't kept"
 cp "$saves/campaign1.json.v0" "$tmp/kept"
 play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-zero"
@@ -206,4 +210,4 @@ grep -q '"stockpile": { "bombs": 400, "missiles": 13, "megabombs": 13 }' "$saves
     || fail "capacity 1 didn't load 200 bombs, 7 missiles and 7 mega bombs"
 ok
 
-echo "PASS campaign ($checks checks: 1000 round trips, 12 bad saves and 5 bad rule sets refused)"
+echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"
