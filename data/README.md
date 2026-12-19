@@ -172,6 +172,63 @@ verdict instead of after it.
 The mission files are replay input: a recording stores their hash, and
 replaying it against edited missions fails up front.
 
+In the campaign the General's `hate` is also the pay: 0 (the job done, the
+pilot home) pays the mission's reward, 1 pays half, anything else nothing
+(`campaign.json` below).
+
+## `campaign.json` — the commander's game
+
+The campaign layer (Phase 7): what COMMAND offers, what things cost, what a
+sortie pays and how the front line moves. One file:
+
+```json
+{
+  "map": "map1",
+  "start": { "funds": 300, "bombs": 600, "missiles": 20, "megabombs": 20 },
+  "victory_front_line": 15,
+  "offers": 3,
+  "push_reach": 3,
+  "stipend_per_screen": 10,
+  "recruit_price": 150,
+  "replacement_price": 100,
+  "crates": { "rounds": { "bombs": 50, "missiles": 5, "megabombs": 5 },
+              "price":  { "bombs": 25, "missiles": 40, "megabombs": 60 } },
+  "upgrade_prices": { "armor": [250, 400, 600], "capacity": [150, 300, 450],
+                      "engine": [300, 500, 800] },
+  "pilot_survival": { "per_sortie": 5, "max": 40 },
+  "pool": [ { "mission": 1, "theatre": 5, "push": true, "reward": 100 }, ... ]
+}
+```
+
+- **`start`**: a new campaign's purse and stockpile (an older save gets them
+  too when it's brought up to version 2).
+- **`pool`**: the missions the campaign offers. `theatre` is the screen the
+  objective is on; `reward` is paid on top of the mission score when it's won
+  (it tracks the advisory difficulty: authored per mission, never a global
+  multiplier); `push: true` makes it a push mission. Each turn draws `offers`
+  of them from `rng_world`: one push mission first whenever one is in reach,
+  the rest from everything eligible. A push mission is eligible while its
+  theatre is still at or past the front line and less than `push_reach`
+  screens beyond it; everything else always is. Taking one forfeits the rest.
+- **The front line** (`front_line` in the save) is the first hostile screen:
+  everything with a lower id is held, and pays `stipend_per_screen` a sortie.
+  Winning a push mission moves it to the screen past the theatre. Reaching
+  `victory_front_line` wins the map; the missions keep coming after that.
+- **`replacement_price`** is charged when a sortie loses its chopper
+  (destroyed, aborted, or abandoned by ejecting). Funds never go below zero.
+- **`crates`** are bought from the briefing; **`upgrade_prices`** are levels
+  1-3 of each chopper upgrade (what each level does is the vehicle's,
+  `game/vehicle.c`).
+- **`pilot_survival`**: a pilot the sortie killed walks away with this chance,
+  `per_sortie` percent for each sortie he'd flown before, up to `max`. It is
+  rolled after the flight, never read in it (I-1).
+- **Losing**: no living pilot and less than `recruit_price` in the purse.
+
+The game refuses to start on rules naming a mission or a screen that doesn't
+exist, or on any unknown key. `--campaign-sim` plays whole campaigns on paper
+against the file (`tests/campaign.sh`). Recordings don't hash it, so a play
+session recorded against other rules may not replay; goldens never read it.
+
 ## `maps/map1.json` — the strip
 
 ```json

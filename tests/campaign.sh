@@ -26,6 +26,9 @@
 #  8. A sortie that comes home: take off, set down on the pad again, answer Y
 #     to "Are you returning?". The pilot lives, the chopper isn't charged for,
 #     and every round it carried goes back on the pile.
+#  9. Upgrades reach the chopper: with the engine at level 3 the same keys fly
+#     a different trail from the first tick; with capacity 1 the sortie loads
+#     (and draws) 200 bombs and 7 of each of the others.
 #
 set -u
 BIN="$(realpath "${BIN:-./bin/chopper258}")"
@@ -183,6 +186,24 @@ grep -q '"economy": { "funds": 350, "won": 0, "state": "ongoing" }' "$saves/camp
     || fail "the sortie home didn't settle to \$300 + \$50 stipend, no chopper to replace"
 pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "alive", "missions": 2,' \
     || fail "the pilot didn't come home"
+ok
+
+# 9. Upgrades. The home feed again, from the stock chopper and from one with
+#    the engine at level 3: different trails (more thrust per key press).
+fly_home() {   # <sed for the save> -> the session's digest file
+    fresh
+    sed "$1" "$fx/zero-craters.json" >"$saves/campaign1.json"
+    play --feed "$tmp/home.feed" || fail "the sortie home exited non-zero ($1)"
+    ls "$sessions"/*.digest
+}
+stock="$(fly_home 's/"engine": 0/"engine": 0/')"; cp "$stock" "$tmp/stock.digest"
+engine="$(fly_home 's/"engine": 0/"engine": 3/')"
+[ -n "$engine" ] && ! cmp -s "$tmp/stock.digest" "$engine" || fail "the engine upgrade didn't change how the chopper flies"
+fresh
+sed 's/"capacity": 0/"capacity": 1/' "$fx/zero-craters.json" >"$saves/campaign1.json"
+play --no-session --feed "$tmp/sortie.feed" || fail "the capacity sortie exited non-zero"
+grep -q '"stockpile": { "bombs": 400, "missiles": 13, "megabombs": 13 }' "$saves/campaign1.json" \
+    || fail "capacity 1 didn't load 200 bombs, 7 missiles and 7 mega bombs"
 ok
 
 echo "PASS campaign ($checks checks: 1000 round trips, 12 bad saves and 5 bad rule sets refused)"

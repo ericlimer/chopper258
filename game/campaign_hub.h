@@ -224,12 +224,15 @@ static void hub_strip(int top, int h)
         if (!e) continue;
         for (int i = 0; i < n; i++) {
             if (ids[i] != e->theatre) continue;
-            int x = x0 + i * colw + colw / 2 - 2, stack = 0;
-            for (int q = 0; q < k; q++) {   // two offers in one theatre: side by side
+            int before = 0, same = 0;   // offers sharing a theatre sit side by side
+            for (int q = 0; q < cur_campaign->noffered; q++) {
                 const PoolEntry *o = rules_pool_entry(camp_rules, cur_campaign->offered[q]);
-                stack += o && o->theatre == e->theatre;
+                if (!o || o->theatre != e->theatre) continue;
+                same++;
+                before += q < k;
             }
-            say(x - 3 * stack, top + h + 2 + 0 * stack, 2, "%d", k + 1);
+            int x = x0 + i * colw + colw / 2 - 3 * same + 6 * before;
+            say(x, top + h + 2, 2, "%d", k + 1);
         }
     }
 }
@@ -323,8 +326,11 @@ static void hub_draw(int sel)
     hub_strip(18, 40);
 
     int held = camp_screens_held();
-    say(8, 72, 1, "Front line: screen %d. Push it to %d to win the map.", m->front_line,
-        camp_rules->victory_front_line);
+    if (c->state == CAMPAIGN_WON || m->front_line >= camp_rules->victory_front_line)
+        say(8, 72, 1, "Front line: screen %d. The map is won.", m->front_line);
+    else
+        say(8, 72, 1, "Front line: screen %d. Push it to %d to win the map.", m->front_line,
+            camp_rules->victory_front_line);
     say(8, 82, 1, "Held: %d screens, paying $%d a sortie.", held, held * camp_rules->stipend_per_screen);
     say(8, 92, 1, "Stock: %d bombs, %d missiles, %d mega bombs.", c->bombs, c->missiles, c->megabombs);
     say(8, 102, 1, "Armor %d, capacity %d, engine %d.  %d %s alive.", c->upgrades[0], c->upgrades[1],
