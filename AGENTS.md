@@ -173,13 +173,16 @@ game/               the translated game (headers are #included into chopper2.c, 
   campaign_game.h   save slots, the CAMPAIGNS screen, roster <-> campaign, ironman autosave
   campaign_rules.c/.h  data/campaign.json: offered set, prices, settlement, --campaign-sim (Phase 7)
   campaign_hub.h    COMMAND, the briefing's outfitting, recruits, the ledger, stockpile draws in flight
+  campaign_world.h  the living world in flight: saved damage, craters, player guns, raids, bases
+  crater.h          compact crater kinds and their bounding rectangles
   vehicle.c/.h      the vehicle definition: flight constants + upgrades. Never sees a pilot (I-1)
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
 data/               JSON content (see data/README.md): maps/map1.json (terrain, links, placements),
                     entities/*.json (one file per entity kind), missions/*.json (one per mission),
-                    campaign.json (the campaign layer's pool, prices and rules)
+                    campaign.json (the campaign layer's pool, prices and rules),
+                    operations/*.json (campaign-only missions: recapture, defend; unhashed)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
@@ -227,7 +230,7 @@ as approximate and confirm before you cut.
 | 6 | **Wall-clock time decides mission outcomes.** `CalcTime()` diffs real `gettimeofday`-class time; mission 1 gates on `timedif <= 60` (`missions.h` ~482), mission 6 on `CalcDif < 120` (`chopper2.c` ~1665, *not* missions.h). Phase 0 needs a virtual clock. | `chopper2.c` (~1605, ~1665), `missions.h` (~482) |
 | 7 | **`delay()` is a real `nanosleep`**, and `BlowUp()` calls `udelay()` *inside* the explosion loop. Sim and presentation are coupled. | `turbo.c` (~155), `explode.h` (~15) |
 | 8 | **Input is consumed at arbitrary points per tick** and how much arrives depends on real-time key repeat. Record/replay at the `keypressed()`/`readkey()` call ordinal, never at a timestamp. | `base/input.c`, `turbo.c` (~186) |
-| 9 | **Craters store captured pixels**, 200 slots, with a one-past-the-end read at saturation and a small leak per crater. Phase 0 fixes both; Phase 8 deletes the system. | `chopper2.c` (~1898, ~1905, ~340) |
+| 9 | **Craters are compact data** (Phase 8): `{kind, cx, cy, r}`, redrawn as erasing circles by `DrawCrater`; no pixels are captured. 200 slots per mission. The digest still hashes each crater's bounding rectangle. In a campaign they persist between sorties under `data/campaign.json`'s `craters` policy. | `game/crater.h`, `chopper2.c` (`RememberHole`, `DrawCrater`) |
 | 10 | **`level` is gone** (Phase 5). Its four jobs went to the mission: ammo at four sites is the mission's `loadout`, enemy fire cadence (was `lvl`) is `fire_cadence`; the score multiplier and eject penalty are retired. The sim digest still hashes a constant `'1'` where `level` was, so old trails compare. Practice flies cadence 0, as it always did. In a campaign sortie (Phase 7) take-off ammo is what the commander drew and the four resupply sites draw on the stockpile through `CampaignRefill()`, which is the plain old assignment everywhere else. | `game/mission_game.h` (`ApplyLoadout`), `game/campaign_hub.h`, `game/harness_state.h` |
 | 11 | **`p` is already bound** to `nextpalette()` and `c` to `nextbkcolor()`; `Esc` calls `Shutdown()` immediately. `Pause()` is only reachable after ejecting. | `chopper2.c` (~626, ~680), `vehicles.h` (~128) |
 | 12 | **Compile-time caps are baked into array sizes**, and they are two *different* limits: entity population (`Buildingtype[1+12]` = building count; `eheli[1+10]`/`deheli` are now only the legacy screen hooks' mission flags — helis themselves are pool entities since Phase 4) and screen count / map length (the hole screen index and per-screen tables). Don't conflate them — populations go dynamic with the entity system (Phase 4), screen counts with arbitrary map length (Phase 9). | `chopper2.c` (`Buildingtype` ~61, `eheli` ~137) |
@@ -239,6 +242,7 @@ as approximate and confirm before you cut.
 | 18 | **Mouse input is stubbed** — every button predicate returns `false`, `SetMousePos`/`HideMouse` are no-ops. All UI, including the future campaign hub, must be keyboard-navigated. | `game/mouse.h` |
 | 19 | **Pilots persist in a campaign save** (Phase 6): six roster slots per campaign, six campaign slots, JSON, versioned, autosaved (ironman) at every pilot pick, purchase and mission end. An old `pilots.txt` is imported once, as a version-0 save. Goldens never see any of it (CLAUDE.md learning 19). | `game/campaign.h`, `game/campaign_game.h` |
 | 20 | **Normal play goes through COMMAND** (Phase 7): no roster screen and no SELECT MISSION outside goldens. The offered set, prices, theatres and push missions are `data/campaign.json`; the front line (`front_line`: screens with a lower id are held) moves only when a push mission is won. Only the vehicle and the stockpile reach the sim (CLAUDE.md learning 20). | `game/campaign_hub.h`, `game/campaign_rules.h` |
+| 21 | **The world remembers** (Phase 8): building damage, craters, defenses and fallen bases persist in the save; the enemy takes a turn after every sortie (repair, reinforce, counterattack). Building functions (base, radar, factory, emplacement) are `data/campaign.json`; recapture/defend operations are `data/operations/`. Everything in flight is gated on a campaign sortie (CLAUDE.md learning 21). | `game/campaign_world.h`, `game/campaign_rules.c` |
 
 ---
 
@@ -290,8 +294,9 @@ numeric params, then place it on a screen with `"entities"` in the map. Zero C c
 existing AI fits (`emplacement`); a new behaviour is one function plus one row in
 `ai_registry` (`game/entity_game.h`). See `data/README.md`.
 
-**A building** (Phase 8+): a definition with its function (reveal / spawn / repair / …), draw op
-list, damage states, and rebuild cost.
+**A building function** (*true now*, Phase 8): a `buildings` entry in `data/campaign.json` gives
+an existing building slot its job (base, radar, factory, emplacement, target). New building
+*shapes* with draw op lists and damage states are still future work.
 
 **Before Phase 2, none of this is true** and content means editing switch statements. That is
 the problem the plan exists to fix — don't add to the pile if you can wait for the phase.

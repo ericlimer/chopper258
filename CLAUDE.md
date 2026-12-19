@@ -77,8 +77,9 @@ Things that are non-obvious and already bit us once:
 7. **RNG implementation changed** (`rand()` → xorshift64), so generated values
    differ from upstream `master`. Fine — `master` was `time()`-seeded and
    non-reproducible anyway.
-8. **The sim digest must never hash a pointer.** `hole.image[]` holds per-process
-   `malloc` addresses; only crater geometry is hashed (`game/harness_state.h`).
+8. **The sim digest must never hash a pointer.** `hole.image[]` used to hold per-process
+   `malloc` addresses; only crater geometry is hashed (`game/harness_state.h`). Craters are
+   compact data now (Phase 8), but the rule stands for anything new.
 9. **macOS ASan has no leak detection** — don't pass `ASAN_OPTIONS=detect_leaks=1`
    (it aborts). `make asan` is configured correctly.
 10. **`pilots.txt` was uncaptured external state** (roster save). `Roster()` only
@@ -224,3 +225,20 @@ Things that are non-obvious and already bit us once:
     - **The 20 mission files are untouched.** Theatre, push and reward live in `data/campaign.json`,
       because editing `data/missions/` changes the missions hash every recording checks.
     (Phase 7 detail: issue #9.)
+21. **The living world (Phase 8) lives where no recording looks.** Everything new runs only in a
+    campaign sortie (`camp_flying`) or between sorties, so the goldens are byte-identical. Where
+    things went, and why:
+    - **Craters are `{kind, cx, cy, r}` replayed as erasing circles** (`DrawCrater`), not captured
+      pixels. Proven frame-identical: only mission3 and practice ever redraw a crater, and both
+      still match both channels. The digest still hashes the old rectangle (`hx/hy/size`).
+    - **Building functions are in `data/campaign.json`, not the map** (the map is hashed by every
+      recording). Same for player defenses: campaign data drawn with `DrawGoodGun`, not entity
+      files (entity files are hashed too). Recapture/defend operations are `data/operations/`,
+      a directory no recording hashes, instead of `data/missions/`.
+    - **`MissionVerdict`'s "base lost" rule asks `CampaignBaseStands()`,** which is the old
+      `building[1]`/`[10]` check outside a campaign. A fallen base stays fallen in flight.
+    - **The enemy turn draws from `rng_world`** (`campaign_enemy_turn`, after the ledger), never
+      in flight. `--campaign-sim` soaks it: 100 runs x 50 turns, no player input.
+    - **The crater knob is persistence only.** `"persist": false` leaves saved craters untouched
+      (a save written with it on loads with it off and back), and in-mission craters still happen.
+    (Phase 8 detail: issue #10.)
