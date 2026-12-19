@@ -99,6 +99,15 @@ void BomCrash()
 
 
     if ((x > bomb[counter].x - 10) && (x < bomb[counter].x + 20) && (y < bomb[counter].y + 10) && (y > bomb[counter].y-15)) {
+        if (armor_left > 0) // ( Phase 7: an armor plate soaks the shell; none outside a campaign )
+        {
+            dec(&armor_left);
+            inc(&HitTotal);
+            gotoxy (1,1);
+            if (armor_left > 0) write_str ("ARMOR HIT            ");
+            else write_str ("LAST PLATE GONE      ");
+        }
+        else {
             dec(&status);
             inc(&HitTotal);
             dostatus();
@@ -108,6 +117,7 @@ void BomCrash()
                 fall = fall + 0.05;
             if (man.cond < 1) Crash();
         }
+    }
     if (eject > 0) 
         if ((man.x>bomb[counter].x-5) && (man.x<bomb[counter].x+8) && (man.y<bomb[counter].y+10) && (man.y>bomb[counter].y-10)) 
             {

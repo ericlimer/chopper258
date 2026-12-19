@@ -338,6 +338,7 @@ void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 #include "entity_game.h"
 // Campaigns: the save, the CAMPAIGNS screen, the roster's home (Phase 6).
 #include "campaign_game.h"
+#include "campaign_hub.h"      // ( Phase 7: COMMAND, outfitting, the ledger )
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -1086,7 +1087,8 @@ void Crash()
         landed = 0;
         status = 4;
         fall = 0;
-        ammo = (int16_t) loadout.eject_recovery; // ( was 20, or 50/40 by level )
+        ammo = CampaignRefill(0, ammo, (int16_t) loadout.eject_recovery, false); // ( was 20, or 50/40 by level; Phase 7: from the stockpile )
+        armor_left = chopper_def.armor; // ( a new chopper, new plates )
         auto_ = true;
         fall = 0;
     }
@@ -1709,15 +1711,17 @@ void Rearm()
     gotoxy (1,1);
     writeln_str("Safe landing. Rearmed. ");
     delay (2000);
+    // ( Phase 7: in a campaign sortie every rearm draws on the stockpile;
+    //   otherwise CampaignRefill() is the old assignment )
     if (landed == 2) 
     {
-        ammo = (int16_t) loadout.rearm; // ( was 150/75/50 by level )
-        ammo2 = 5;
-        ammo3 = 5;
+        ammo = CampaignRefill(0, ammo, (int16_t) loadout.rearm, true); // ( was 150/75/50 by level )
+        ammo2 = CampaignRefill(1, ammo2, 5, true);
+        ammo3 = CampaignRefill(2, ammo3, 5, true);
     }
     if (eject == 2) ammo = 10;
-    ammo2 = 5;
-    ammo3 = 5;
+    ammo2 = CampaignRefill(1, ammo2, 5, true);
+    ammo3 = CampaignRefill(2, ammo3, 5, true);
     gotoxy(34,23);
     writeln_u16_str(ammo," ");
     gotoxy (1,2);
@@ -1726,6 +1730,7 @@ void Rearm()
         fall = 0;
         status = 4;
         man.cond = 3;
+        armor_left = chopper_def.armor; // ( Phase 7: the pad bolts the plates back on )
         dostatus();
     }
     if (!mission_claims_rearm(onscreen)) // ( was: not mission 6 at NorthCape )
@@ -2136,7 +2141,7 @@ void Main()
                 auto_ = false;
                 yv = 0;
                 xv = 0;
-                ammo = (int16_t) loadout.pickup; // ( was 40/30/20 by level )
+                ammo = CampaignRefill(0, ammo, (int16_t) loadout.pickup, false); // ( was 40/30/20 by level )
 
                 gotoxy (1,1);
                 writeln_str("Picked Up!             ");
@@ -2284,7 +2289,12 @@ void Start()
 
     if (!free_)
     {
-        ChooseMission(&scene, &mis); // ( sets cur_mission )
+        if (CampaignTakeMission()) // ( Phase 7: COMMAND picked it and showed the briefing )
+        {
+            scene = "day";
+            mis = (int16_t) cur_mission->id;
+        }
+        else ChooseMission(&scene, &mis); // ( sets cur_mission )
         ApplyLoadout();        // ( was ResetVars2(): ammo and fire cadence from `level` )
     }
     else
@@ -2297,6 +2307,7 @@ void Start()
             eheli[loop] = true;
         }
     }
+    CampaignSortieBegin(); // ( Phase 7: the vehicle and the drawn munitions; stock outside a campaign )
 
     MissionSet();
 
@@ -2369,7 +2380,7 @@ void* gamecode(void *arg)
                 else Practice2();
         if (free_ == false)
         {
-            CampaignSortieEnded(man.cond > 0, pilot.totalscore - scorewas);
+            CampaignSortieEnded(&pilot, pilnum, man.cond > 0, pilot.totalscore - scorewas);
             Save(&pilot, pilnum);
             harness_session_score(pilot.totalscore - scorewas);
         }

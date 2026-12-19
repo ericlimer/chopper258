@@ -18,6 +18,7 @@ int16_t firstgo; // { this equals zero at first title screen, after "S" is press
 bool CampaignRosterBegin(void);
 bool CampaignActive(void);
 void CampaignSaveRoster(void);
+bool CampaignCommand(int16_t *pilnum, struct pilottype *pil);   // ( Phase 7: game/campaign_hub.h )
 
 char Upcase(char s)
 {
@@ -600,7 +601,7 @@ void TitleScreen(int16_t *pilnum, struct pilottype *pil, bool *isfree)
 
     if (*isfree == false)
     {
-        Roster(pilnum, pil);
+        if (!CampaignCommand(pilnum, pil)) Roster(pilnum, pil); // ( Phase 7: COMMAND, in a campaign )
     }
 }
 

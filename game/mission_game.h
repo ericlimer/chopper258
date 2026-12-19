@@ -25,6 +25,7 @@ static const Missions *world_missions;
 static const Mission  *cur_mission;      // NULL in practice; survives into the next Start()
 static int16_t         mission_roll;     // the d10 MissionSet() draws (was its local rand2)
 static Loadout         loadout;          // the current sortie's ammo (was `level`)
+static int16_t         mission_hate;     // the last MissionResults() verdict (Phase 7's ledger reads it)
 
 bool game_set_missions(const Missions *ms, char *err, size_t errlen);
 

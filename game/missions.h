@@ -481,6 +481,7 @@ void MissionResults(struct pilottype *pilot,
     setcolor(2);
     settextstyle (2,0,4);
     MissionVerdict (pilot,m,onscreen,timedif,cond,&score,&hate,MissionResultText);
+    mission_hate = hate; // ( Phase 7: the campaign pays on it )
 
     ExtraPoints (&score,&damage,tank->alive,building,deheli);
 

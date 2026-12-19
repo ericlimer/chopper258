@@ -20,6 +20,7 @@
 #include "game/entity_def.h"
 #include "game/mission.h"
 #include "game/campaign.h"
+#include "game/campaign_rules.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -46,6 +47,9 @@ static void run_game_thread();
 static Map *load_world_map(void);
 static EntityDefs *load_entity_defs(void);
 static Missions *load_missions(void);
+static CampaignRules *load_campaign_rules(void);
+bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen);   // game/campaign_hub.h
+int  game_campaign_sim(const CampaignRules *r);                                    // game/campaign_hub.h
 bool game_set_missions(const Missions *ms, char *err, size_t errlen);   // game/mission_game.h
 int  mission_selftest(void);                     // game/mission_selftest.h
 bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen);   // game/entity_game.h
@@ -89,6 +93,18 @@ int main(int argc, char **argv)
         }
         harness_set_missions_hash(ms->hash);
     }
+    // The campaign layer's rules (Phase 7): data/campaign.json, checked against
+    // the missions just loaded.
+    CampaignRules *rules = load_campaign_rules();
+    {
+        char err[512];
+        if (!game_set_campaign_rules(rules, err, sizeof err)) {
+            fprintf(stderr, "chopper258: bad campaign content: %s\n", err);
+            exit(2);
+        }
+    }
+    if (harness_campaign_sim())
+        return game_campaign_sim(rules);
 
     // Campaign saves (Phase 6): randomised round trips, or read one save and
     // print it back in canonical form. No SDL, no game.
@@ -231,6 +247,20 @@ static Missions *load_missions(void)
         exit(2);
     }
     return ms;
+}
+
+// The campaign layer (Phase 7): data/campaign.json.
+static CampaignRules *load_campaign_rules(void)
+{
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/campaign.json", dir);
+    CampaignRules *r = campaign_rules_load(path, err, sizeof err);
+    if (!r) {
+        fprintf(stderr, "chopper258: cannot load the campaign rules: %s\n", err);
+        exit(2);
+    }
+    return r;
 }
 
 static Map *load_world_map(void)
