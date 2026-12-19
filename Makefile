@@ -97,6 +97,7 @@ test: all
 	@BIN=./bin/chopper258 bash tests/entities.sh
 	@BIN=./bin/chopper258 bash tests/missions.sh
 	@BIN=./bin/chopper258 bash tests/campaign.sh
+	@BIN=./bin/chopper258 bash tests/pilots.sh
 
 # Most of the game is headers #included into chopper2.c, so the one-shot ASan
 # build must depend on them too or header edits replay a stale binary (#17).
@@ -112,6 +113,7 @@ asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/entities.sh
 	@BIN=$(ASAN_BIN) bash tests/missions.sh
 	@BIN=$(ASAN_BIN) bash tests/campaign.sh
+	@BIN=$(ASAN_BIN) bash tests/pilots.sh
 
 # Record a golden by playing the game. Usage:
 #   make record REC=tests/golden/mission1.rec

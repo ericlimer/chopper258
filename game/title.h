@@ -395,6 +395,30 @@ void DoNames()
     outtextxy(20,180,"press ENTER to confirm, F1 to create a new pilot");
 }
 
+// ( Phase 7, I-1: --pilot rookie|veteran swaps the picked pilot's record for
+//   a green one or a maxed-out one. Nothing in the sim may notice: tests/pilots.sh
+//   replays goldens both ways and expects their recorded sim digests. )
+void PilotOverride(struct pilottype *p)
+{
+    switch (harness_pilot_override()) {
+    case 1:
+        pstrcpy(p->rank, "Private");
+        p->totalmissions = 0;
+        p->totalscore = 0;
+        p->dmg = 0;
+        break;
+    case 2:
+        pstrcpy(p->rank, "General");
+        p->totalmissions = 999;
+        p->totalscore = 30000;
+        p->dmg = 9999;
+        break;
+    }
+    if (harness_pilot_override())   // ( so the test can see it took )
+        fprintf(stderr, "pilot: %s flies with a %s's record\n", p->name + 1,
+                harness_pilot_override() == 1 ? "rookie" : "veteran");
+}
+
 void Save(const struct pilottype *pi, int16_t pilnum)
 {
     t_pilot[pilnum] = *pi;
@@ -503,6 +527,7 @@ void Roster(int16_t *pilnum, struct pilottype *pil)
    } while (!((t_keyhit == 13) && (pstreq(t_pilot[*pilnum].status, "alive")))); // { #13 is enter }
 
    setgraphmode (1);
+   PilotOverride(&t_pilot[*pilnum]);   // ( --pilot: tests/pilots.sh, I-1 )
    t_pilot[*pilnum].totalmissions = t_pilot[*pilnum].totalmissions + 1;
    *pil = t_pilot[*pilnum];
    pstrcpy(pil->status, "missing");

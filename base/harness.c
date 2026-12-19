@@ -30,6 +30,8 @@ static bool         s_entity_selftest = false;
 static bool         s_mission_selftest = false;
 static bool         s_campaign_selftest = false;
 static const char  *s_campaign_check = NULL;
+static int          s_pilot_override = 0;   // --pilot rookie|veteran (tests/pilots.sh)
+static bool         s_campaign_sim = false; // --campaign-sim: play campaigns out on paper
 static bool         s_fog          = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
@@ -449,6 +451,13 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--mission-selftest") == 0) s_mission_selftest = true;
         else if (strcmp(a, "--campaign-selftest") == 0) s_campaign_selftest = true;
         else if (strcmp(a, "--campaign-check") == 0 && i + 1 < argc) s_campaign_check = argv[++i];
+        else if (strcmp(a, "--campaign-sim") == 0) s_campaign_sim = true;
+        else if (strcmp(a, "--pilot") == 0 && i + 1 < argc) {
+            const char *w = argv[++i];
+            if (strcmp(w, "rookie") == 0) s_pilot_override = 1;
+            else if (strcmp(w, "veteran") == 0) s_pilot_override = 2;
+            else { fprintf(stderr, "harness: --pilot takes rookie or veteran\n"); exit(2); }
+        }
         else if (strcmp(a, "--fog")      == 0) s_fog = true;
         else if (strcmp(a, "--virtual")  == 0) force_virtual = true;
         else if (strcmp(a, "--paced")    == 0) force_paced = true;
@@ -519,6 +528,8 @@ bool         harness_entity_selftest(void)   { return s_entity_selftest; }
 bool         harness_mission_selftest(void)  { return s_mission_selftest; }
 bool         harness_campaign_selftest(void) { return s_campaign_selftest; }
 const char  *harness_campaign_check(void)    { return s_campaign_check; }
+int          harness_pilot_override(void)    { return s_pilot_override; }
+bool         harness_campaign_sim(void)      { return s_campaign_sim; }
 bool         harness_saves(void)     { return s_rec == REC_OFF || s_session; }
 bool         harness_campaigns(void) { return harness_saves() || (s_rec == REC_REPLAY && s_rec_campaigns); }
 bool         harness_fog(void)         { return s_fog; }
