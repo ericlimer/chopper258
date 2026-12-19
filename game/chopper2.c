@@ -25,6 +25,7 @@
 #include "game/entity.h"
 #include "game/entity_def.h"
 #include "game/vehicle.h"
+#include "game/crater.h"
 #include "base/sound_arbiter.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
@@ -93,13 +94,19 @@ struct persontype {
     int16_t eject;  // { 2 in air no chute, 1 in air chute, 0 on ground ** not used by man. He has his own global }
 };
 
+// ( Phase 8: a crater is the blast that made it (game/crater.h), not a captured
+//   picture. hx/hy/size are the rectangle the original captured, still kept
+//   because the sim digest has always hashed them; kind/cx/cy/r redraw it. )
 struct holetype {
-   void* image[MaxHoles+1];
    int16_t total;
    int16_t hx[MaxHoles+1];
    int16_t hy[MaxHoles+1];
    int16_t screen[MaxHoles+1];
    int16_t size[MaxHoles+1];
+   uint8_t kind[MaxHoles+1];
+   int16_t cx[MaxHoles+1];
+   int16_t cy[MaxHoles+1];
+   int16_t r[MaxHoles+1];
 };
 
 typedef struct holetype holetype;
@@ -303,7 +310,7 @@ void BlowUp(double xx, double yy, int16_t ssize);
 
 bool under; // ( is the spot 5 pixels under heli land? (for autoeject) )
 
-void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2);
+void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2, int kind, int16_t cx, int16_t cy, int16_t r);
 static void EntitiesBlast(double xx, double yy, int16_t ssize);   // ( game/entity_game.h )
 static void EntitiesBombHit(double bx, double by);
 void CruiseCrash();
@@ -413,8 +420,6 @@ void ResetVars()
 
   for (loop = 1; loop <= MaxHoles; ++loop)
   {
-      // 1 byte ?
-      hole.image[loop] = getmem(1);
       hole.size[loop] = 1;
       hole.screen[loop] = 0;
   }
@@ -870,7 +875,8 @@ void BombBlowUp(double xxc, double yyc, double power)
         circle (round_(xxc),round_(yyc),round_(power),0);
         putpixel (round_(xxc),round_(yyc),0);
         if (getpixel (round_(xxc),round_(yyc)+6) == 1) 
-            RememberHole (round_ (xxc-power), round_ (yyc-power), round_ (xxc+power), round_ (yyc+power));
+            RememberHole (round_ (xxc-power), round_ (yyc-power), round_ (xxc+power), round_ (yyc+power),
+                          CRATER_BOMB, round_ (xxc), round_ (yyc), round_ (power));
     }
 
     if (power >= 6) BlowUp(xxc,yyc,round_(power));
@@ -1055,7 +1061,8 @@ void Crash()
     if ((eh->x-15 < xx+ssize) && (eh->x+30 > xx-ssize) && (eh->y-15<yy+ssize)&&(eh->y+30>yy-ssize) && (eh->alive)) 
         HeliDestroyed(eh);
     if ((x < 320) && (x > 0) && (eject > 0)) 
-        RememberHole (round_ (x-ssize-10), round_ (y-ssize-10), round_ (x+10+ssize), round_(y+ssize+10));
+        RememberHole (round_ (x-ssize-10), round_ (y-ssize-10), round_ (x+10+ssize), round_(y+ssize+10),
+                      CRATER_CRASH, round_ (x), round_ (y), ssize);
     gotoxy (1,1);writeln_str("Crash!!               ");
     if (eject == 0) 
     {
@@ -1977,7 +1984,7 @@ void CruiseCrash()
 } 
 
 
-void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2)
+void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2, int kind, int16_t cx, int16_t cy, int16_t r)
 {
     if ((x1 < 0)) x1 = 0;  // (* prevent freeze *)
     if ((y1 < 0)) y1 = 0;
@@ -1986,22 +1993,58 @@ void RememberHole (int16_t x1, int16_t y1, int16_t x2, int16_t y2)
 
     // F-4: the original guard read hole.size[hole.total+1] with no bound, so at
     // saturation (hole.total == MaxHoles) it read one past the end of a
-    // MaxHoles+1 element array. Bound it so the last slot we ever touch is
-    // MaxHoles. Also free the 1-byte placeholder ResetVars() put in this slot
-    // before overwriting the pointer -- the original leaked one stub per crater.
+    // MaxHoles+1 element array. Bounded, and (Phase 8) there is no picture to
+    // capture or leak any more: the crater is kept as the blast that made it.
     if ((hole.total < MaxHoles) && (hole.size[hole.total+1] == 1))
     {
         // with hole do
         {
             inc(&hole.total);
-            freemem(hole.image[hole.total], hole.size[hole.total]);
-            hole.size[hole.total] = imagesize(x1,y1,x2,y2);
-            hole.image[hole.total] = getmem(hole.size[hole.total]);
-            getimage(x1,y1,x2,y2, hole.image[hole.total]);
+            hole.size[hole.total] = imagesize(x1,y1,x2,y2); // ( hashed, so still measured )
             hole.screen[hole.total] = onscreen;
             hole.hx[hole.total] = x1;
             hole.hy[hole.total] = y1;
+            hole.kind[hole.total] = (uint8_t) kind;
+            hole.cx[hole.total] = cx;
+            hole.cy[hole.total] = cy;
+            hole.r[hole.total] = r;
         }
+    }
+}
+
+// ( Phase 8: draw crater k again -- the erasing half of the blast that made it,
+//   without its sound or its delays. )
+void DrawCrater(int kind, int16_t cx, int16_t cy, int16_t r)
+{
+    int16_t l;
+    switch (kind) {
+    case CRATER_BOMB:
+        circle (cx,cy,r,2);
+        fillshape (cx,cy+1,0,2);
+        circle (cx,cy,r,0);
+        putpixel (cx,cy,0);
+        break;
+    case CRATER_BLAST:
+        for (l = 1; l <= r; ++l)
+        {
+            circle (cx,cy,l,0);
+            circle (cx+5,cy+4,l,0);
+            circle (cx+5,cy-4,l,0);
+        }
+        break;
+    case CRATER_CRASH:
+        for (l = 1; l <= r; l++)
+        {
+            circle (cx,cy,l,0);
+            circle (cx+5,cy+3,l,0);
+            circle (cx-5,cy-3,l,0);
+            circle (cx+6,cy-3,l,0);
+            circle (cx-8,cy+2,l,0);
+            circle (cx-2,cy+8,l,0);
+            circle (cx+8,cy-3,l,0);
+            circle (cx,cy-8,l,0);
+        }
+        break;
     }
 }
 
@@ -2012,7 +2055,7 @@ void DoHoles()
     {
         for (loop = 1; loop <= hole.total; loop++)
             if (hole.screen[loop] == onscreen) 
-                putimage(hole.hx[loop], hole.hy[loop], hole.image[loop], 0);
+                DrawCrater(hole.kind[loop], hole.cx[loop], hole.cy[loop], hole.r[loop]);
 
     }
 }
@@ -2367,8 +2410,6 @@ void* gamecode(void *arg)
         harness_session_mission(free_ ? 0 : mis, man.cond > 0); // keep this play session (#19)
         int16_t scorewas = pilot.totalscore;
         nosound();
-        for (loop = 1; loop <= MaxHoles; loop++) // (* free memory of screen save *)
-            freemem(hole.image[loop],hole.size[loop]);
         delay (2000);
         if (pl->yv == -32) pl->alive = true;
         if (free_ == false) MissionResults (&pilot,cur_mission,onscreen,CalcDif,man.cond,damage,HitTotal);

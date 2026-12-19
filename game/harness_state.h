@@ -8,8 +8,9 @@
 // digest (the framebuffer) is handled entirely in base/harness.c.
 //
 // Rules that keep this deterministic across a record run and a replay run:
-//   * Never hash a pointer. hole.image[] holds malloc() addresses that differ
-//     between processes; only the crater geometry (hx/hy/screen/size) is hashed.
+//   * Never hash a pointer (they differ between processes). Craters used to
+//     hold malloc'd pictures; since Phase 8 they are plain numbers, and the
+//     digest still hashes only the geometry it always did (hx/hy/screen/size).
 //   * Only hash active entities (sold[1..totalmen], bomb[1..bombtotal],
 //     craters 1..hole.total). Inactive slots are zero-initialized globals and
 //     would be deterministic anyway, but hashing only live ones keeps the digest
@@ -102,7 +103,7 @@ static uint64_t harness_sim_hash(void)
         H(bomb[i].power); H(bomb[i].kind); H(bomb[i].dir);
     }
 
-    // craters: geometry only, never the captured-pixel pointers
+    // craters: the geometry the digest has always hashed (kind/cx/cy/r are newer)
     H(hole.total);
     for (int i = 1; i <= hole.total && i <= MaxHoles; i++) {
         H(hole.hx[i]); H(hole.hy[i]); H(hole.screen[i]); H(hole.size[i]);

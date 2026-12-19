@@ -34,9 +34,9 @@ bin/game/terrain_model_dump.c.o: game/terrain_model_dump.c game/terrain_model.h 
 bin/game/entity.c.o: game/entity.c game/entity.h
 bin/game/entity_def.c.o: game/entity_def.c game/entity_def.h base/json.h base/harness.h
 bin/game/mission.c.o: game/mission.c game/mission.h base/json.h base/harness.h
-bin/game/campaign.c.o: game/campaign.c game/campaign.h base/json.h
+bin/game/campaign.c.o: game/campaign.c game/campaign.h game/crater.h base/json.h
 bin/game/vehicle.c.o: game/vehicle.c game/vehicle.h
-bin/game/campaign_rules.c.o: game/campaign_rules.c game/campaign_rules.h game/campaign.h base/json.h
+bin/game/campaign_rules.c.o: game/campaign_rules.c game/campaign_rules.h game/campaign.h game/crater.h base/json.h
 bin/base/sound_arbiter.c.o: base/sound_arbiter.c base/sound_arbiter.h base/turbo.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
@@ -44,7 +44,8 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h \
 	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h \
 	 game/mission.h game/mission_game.h game/mission_selftest.h tests/legacy/missions_legacy.h \
-	 game/campaign.h game/campaign_game.h game/vehicle.h game/campaign_rules.h game/campaign_hub.h
+	 game/campaign.h game/campaign_game.h game/vehicle.h game/campaign_rules.h game/campaign_hub.h \
+	 game/crater.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
 	game/entity.h game/entity_def.h game/mission.h game/campaign.h game/campaign_rules.h \
 	base/input.h base/sound.h base/render.h

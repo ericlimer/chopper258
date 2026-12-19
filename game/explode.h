@@ -28,7 +28,8 @@ void BlowUp(double xx, double yy, int16_t ssize)
         udelay(looop * 250);
     }
     nosound();
-    RememberHole (round_ (xx-ssize), round_ (yy-ssize-4), round_ (xx+ssize+5), round_ (yy+ssize+4));
+    RememberHole (round_ (xx-ssize), round_ (yy-ssize-4), round_ (xx+ssize+5), round_ (yy+ssize+4),
+                  CRATER_BLAST, round_ (xx), round_ (yy), ssize);
     if ((x-5 < xx+ssize) && (x+15 > xx-ssize) && (y-5 < yy+ssize) && (y+10 > yy-ssize)) status = 0;
     if ((x-10 < xx+ssize) && (x+20 > xx-ssize) && (y-10 < yy+ssize) && (y+15 > yy-ssize)) 
     {
