@@ -1,9 +1,9 @@
 {
-  "version": 2,
+  "version": 3,
   "name": "Campaign 1",
   "seed": "9e3779b97f4a7c14",
   "rng": { "world": "9e3779b97f4a7c14", "play": "c2b2ae3d27d4eb4e" },
-  "counters": { "sorties": 0, "survived": 0, "score": 0 },
+  "counters": { "sorties": 0, "survived": 0, "score": 0, "enemy_turns": 0 },
   "stockpile": { "bombs": 600, "missiles": 20, "megabombs": 20 },
   "economy": { "funds": 300, "won": 0, "state": "ongoing" },
   "chopper": { "armor": 0, "capacity": 0, "engine": 0 },
@@ -15,6 +15,8 @@
       "front_line": 4,
       "bases": [ { "screen": 3, "state": "intact" }, { "screen": 15, "state": "intact" } ],
       "buildings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "reinforcements": 0,
+      "defenses": [],
       "craters": []
     }
   ],

@@ -31,7 +31,9 @@
 // 0: the old pilots.txt roster, as a document ({"version": 0, "pilots": [...]}).
 // 1: the first campaign save.
 // 2: Phase 7's campaign layer: funds, missions won, won/lost, chopper upgrades.
-#define CAMPAIGN_VERSION        2
+// 3: Phase 8's living world: craters as [screen, kind, x, y, r], threatened
+//    bases, enemy reinforcements, player emplacements, the enemy's turn count.
+#define CAMPAIGN_VERSION        3
 
 #define CAMPAIGN_UPGRADES       3     // armor, capacity, engine (game/vehicle.h's UpgradeAxis)
 #define CAMPAIGN_UPGRADE_MAX    3
@@ -42,6 +44,8 @@
 #define CAMPAIGN_MAX_BUILDINGS  32    // per map
 #define CAMPAIGN_MAX_CRATERS    200   // per map (MaxHoles, the in-mission cap)
 #define CAMPAIGN_MAX_OFFERED    8
+#define CAMPAIGN_MAX_DEFENSES   8     // per map: emplacements the player built
+#define CAMPAIGN_MAX_REINFORCE  99    // per map: enemy reinforcements massing
 
 #define CAMPAIGN_NAME_MAX       20    // campaign name, in bytes
 #define CAMPAIGN_ID_MAX         32    // map id
@@ -57,11 +61,23 @@ typedef struct {
     double  dmg;
 } CampaignPilot;
 
+// A crater as the blast that made it (game/crater.h): never pixels.
 typedef struct {
-    int16_t screen, x1, y1, x2, y2;
+    int16_t screen;
+    uint8_t kind;        // CraterKind
+    int16_t x, y, r;
 } CampaignCrater;
 
-typedef enum { BASE_INTACT, BASE_DESTROYED } CampaignBaseState;
+// THREATENED (version 3): the enemy's counterattack is coming for it. Defend it
+// on the next sortie or it falls at the enemy's next turn.
+typedef enum { BASE_INTACT, BASE_DESTROYED, BASE_THREATENED } CampaignBaseState;
+
+// An emplacement the player built in a terrain slot on a friendly screen
+// (version 3). `x` is the slot's left column.
+typedef struct {
+    int16_t screen, x;
+    bool    destroyed;
+} CampaignDefense;
 
 typedef struct {
     int16_t           screen;
@@ -75,6 +91,9 @@ typedef struct {
     CampaignBase   bases[CAMPAIGN_MAX_BASES];
     int            nbuildings;
     uint8_t        building_damage[CAMPAIGN_MAX_BUILDINGS];   // 0 = standing
+    int16_t        reinforcements;           // enemy helicopters massing (version 3)
+    int            ndefenses;
+    CampaignDefense defenses[CAMPAIGN_MAX_DEFENSES];
     int            ncraters;
     CampaignCrater craters[CAMPAIGN_MAX_CRATERS];
 } CampaignMap;
@@ -95,6 +114,7 @@ typedef struct {
     int32_t       won;                   // missions won outright
     CampaignState state;
     int16_t       upgrades[CAMPAIGN_UPGRADES];     // chopper upgrade levels, 0..3
+    int32_t       enemy_turns;           // turns the enemy has taken (version 3)
     int           current_map;           // index into maps
     int           nmaps;
     CampaignMap   maps[CAMPAIGN_MAX_MAPS];

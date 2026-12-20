@@ -222,12 +222,86 @@ sortie pays and how the front line moves. One file:
 - **`pilot_survival`**: a pilot the sortie killed walks away with this chance,
   `per_sortie` percent for each sortie he'd flown before, up to `max`. It is
   rolled after the flight, never read in it (I-1).
-- **Losing**: no living pilot and less than `recruit_price` in the purse.
+- **Losing**: no living pilot and less than `recruit_price` in the purse, or
+  every base destroyed (Phase 8).
+
+### The living world (Phase 8)
+
+```json
+  "buildings": [ { "slot": 1, "screen": 3, "function": "base", "name": "Ocale Base" }, ... ],
+  "craters": { "persist": true, "min_radius": 6, "max_per_map": 120, "smooth_per_turn": 1 },
+  "enemy": { "repair_chance": 30, "repairs_per_turn": 1, "reinforce_chance": 20,
+             "max_reinforcements": 6, "raid_size": 3, "attack_base": 2,
+             "attack_per_reinforcement": 3, "attack_per_radar": 4, "attack_max": 60,
+             "min_front_line": 1 },
+  "build_prices": { "emplacement": 150, "repair": 100, "recapture": 200 },
+  "pool": [ { "mission": 2, ..., "needs": [1], "defends": 3 },
+            { "mission": 101, "theatre": 3, "push": false, "reward": 0, "recaptures": 3 } ]
+```
+
+- **`buildings`**: one entry per building slot, in slot order (the slots and
+  where they are drawn are still the original's, in `game/chopper2.c`). The
+  `function` is what the slot does in a campaign:
+  `base` (a friendly base: while it stands its pad rearms and repairs; lose it
+  and that pad rearms nobody, sorties take off from another base, and a
+  recapture is offered), `emplacement` (a friendly gun that shoots at enemy
+  helicopters on its screen), `radar` (enemy-held: each one raises the odds of
+  a counterattack; behind the front line and standing: COMMAND sees the
+  enemy's strength and its odds), `factory` (enemy-held: masses
+  reinforcements) or `target` (just something to blow up). `name` is optional;
+  screens call the others "the radar on screen 8".
+  Destroyed buildings stay destroyed (the save's `buildings`) until the enemy
+  rebuilds one it holds, a base is retaken, or the player rebuilds a friendly
+  gun or radar at COMMAND (B).
+- **`craters`** (I-7): what of a sortie's craters the campaign keeps. Never
+  below `min_radius` (the severity threshold), never one wholly inside
+  another, at most `max_per_map` (the oldest go first); every enemy turn each
+  shrinks by `smooth_per_turn` and the ones under the threshold close up. A
+  rebuilt site is cleared of craters. **`"persist": false` switches the whole
+  layer off**: nothing is kept, nothing is drawn back, and the craters already
+  in a save are left exactly as they are, so switching it on again finds them.
+- **`enemy`**: its turn, after every settled sortie, in this order. A base
+  that was threatened and not defended falls. It rebuilds what it holds
+  (`repair_chance` percent per destroyed building, at most `repairs_per_turn`;
+  never a base or a gun). Each factory it holds adds a reinforcement with
+  `reinforce_chance` percent, up to `max_reinforcements`. Then it may
+  counterattack: `attack_base` + `attack_per_reinforcement` per reinforcement +
+  `attack_per_radar` per radar it holds, at most `attack_max` percent. A
+  counterattack pushes the front line back a screen (never west of
+  `min_front_line`), spends the reinforcements, and threatens the intact base
+  nearest the line (one at a time). In flight, up to `raid_size` of the
+  massed reinforcements meet the sortie on the first screen past the front
+  line; the ones shot down are gone.
+- **`build_prices`**: a new emplacement in a free terrain slot on a friendly
+  screen (the terrain model's slots, `game/terrain_model.h`), repairing a gun
+  or rebuilding a radar, and retaking a base (paid when the recapture is won,
+  as much of it as the purse holds).
+- **`pool`** entries take three optional keys. `needs`: building slots that
+  must be standing for it to be offered (a raid on a radar that is already
+  rubble isn't). `defends`: winning it lifts the threat on that base, and while
+  the base is threatened one such mission is always on offer. `recaptures`:
+  offered only while that base is destroyed (and then always); winning it
+  retakes the base. `on_demand: true` makes a defending mission appear only
+  when its base is threatened (recaptures always are on demand).
 
 The game refuses to start on rules naming a mission or a screen that doesn't
 exist, or on any unknown key. `--campaign-sim` plays whole campaigns on paper
-against the file (`tests/campaign.sh`). Recordings don't hash it, so a play
-session recorded against other rules may not replay; goldens never read it.
+against the file (`tests/campaign.sh`): perfect, hopeless, coin-flipping and
+steady commanders, a base taken and retaken, one defended, and a 50-turn soak
+with nobody flying. Recordings don't hash it, so a play session recorded
+against other rules may not replay; goldens never read it.
+
+## `operations/<nnn>-<slug>.json` — the campaign's own missions
+
+Missions in exactly the `missions/` format that only the campaign offers:
+the recaptures of Ocale (101) and NorthCape (102) and the defence of
+NorthCape (103). A recapture is the `base_recapture` verb: clear the guard,
+land on the fallen base's pad, pay. Its outcome is judged on the screen the
+sortie ended on (`"screen": 3`), and the fallen base doesn't void it the way
+losing a base in flight does. Ids must not clash with `missions/`. SELECT
+MISSION never sees them, so no golden reads them and no recording hashes
+them: like `campaign.json`, editing them can stop an old play session from
+promoting.
 
 ## `maps/map1.json` — the strip
 

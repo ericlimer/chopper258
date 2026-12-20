@@ -8,8 +8,9 @@
 #     craters and a third have the cap (I-7).
 #  2. The fixtures in tests/campaign/ are canonical (they read back as written),
 #     and older saves migrate to the current version exactly as their .expected
-#     files say: version 0 (the old pilots.txt roster, as JSON) and version 1
-#     (Phase 6's save, before the economy).
+#     files say: version 0 (the old pilots.txt roster, as JSON), version 1
+#     (Phase 6's save, before the economy) and version 2 (Phase 7's, before the
+#     living world: its rectangle craters read as bomb craters).
 #  3. Bad saves are refused with a message, not guessed at.
 #  4. A save with no craters and one with the crater cap both play: picked at
 #     the CAMPAIGNS screen, each flies a sortie from COMMAND (Phase 7) that
@@ -61,7 +62,7 @@ for f in zero-craters max-craters; do
     cmp -s "$tmp/out" "$fx/$f.json" || { diff "$fx/$f.json" "$tmp/out" >"$tmp/log"; fail "$f.json isn't canonical"; }
 done
 [ "$(grep -c '^        \[' "$fx/max-craters.json")" = 200 ] || fail "max-craters.json doesn't have 200 craters"
-for v in v0 v1; do
+for v in v0 v1 v2; do
     check "$fx/$v.json" >"$tmp/out" 2>"$tmp/log" || fail "a $v save doesn't load through the migration"
     diff -u "$fx/$v.expected" "$tmp/out" >"$tmp/log" || fail "the $v migration changed (diff above)"
 done
@@ -73,7 +74,7 @@ refuse() {   # <what it should say> <sed expression>
     if check "$tmp/bad.json" >/dev/null 2>"$tmp/log"; then fail "accepted a save with $1"; fi
     grep -q "$1" "$tmp/log" || fail "refused, but without saying \"$1\""
 }
-refuse 'newer chopper258'       's/"version": 2/"version": 3/'
+refuse 'newer chopper258'       's/"version": 3/"version": 4/'
 refuse '"ongoing", "won" or "lost"' 's/"state": "ongoing"/"state": "winning"/'
 refuse 'from 0 to 3'            's/"engine": 0/"engine": 4/'
 refuse 'missing "economy"'      '/"economy"/d'
@@ -81,6 +82,9 @@ refuse 'missing "version"'      '/"version"/d'
 refuse 'unknown key "gold"'     's/"offered": \[\]/"gold": 5, "offered": []/'
 refuse 'at most 200'            "s/\"craters\": \[\]/\"craters\": [$(printf '[0,0,0,0,0],%.0s' $(seq 200))[0,0,0,0,0]]/"
 refuse 'intact'                 's/"state": "intact"/"state": "smouldering"/'
+refuse 'kind 1-3'               's/"craters": \[\]/"craters": [[3, 7, 100, 100, 5]]/'
+refuse 'destroyed 0\/1'         's/"defenses": \[\]/"defenses": [[3, 125, 2]]/'
+refuse 'from 0 to 99'           's/"reinforcements": 0/"reinforcements": 100/'
 refuse "can't be zero"          's/"world": "[0-9a-f]*"/"world": "0"/'
 refuse 'exactly 6 pilots'       '/"name": "Gef"/d'
 refuse 'longer than 20'         's/"The Rookie"/"The Rookie Who Ate Paste"/'
@@ -118,8 +122,19 @@ for f in zero-craters max-craters; do
         || fail "$f: the sortie didn't settle"
     pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "missions": 2,' \
         || fail "$f: the roster wasn't saved"
-    [ "$(grep -c '^        \[' "$saves/campaign1.json")" = "$(grep -c '^        \[' "$fx/$f.json")" ] \
-        || fail "$f: lost its craters"
+    # Phase 8: craters persist by the policy (data/campaign.json): none stay
+    # none; the cap's 200 come back as the newest 120, each a size smaller
+    # (the enemy's turn lets the ground settle), none under the threshold.
+    want=0; [ "$f" = max-craters ] && want=120
+    [ "$(grep -c '^        \[' "$saves/campaign1.json")" = "$want" ] \
+        || fail "$f: kept $(grep -c '^        \[' "$saves/campaign1.json") craters, not $want"
+    if [ "$f" = max-craters ]; then
+        grep '^        \[' "$saves/campaign1.json" | awk -F'[][, ]+' '$6 < 6 { bad = 1 } END { exit bad }' \
+            || fail "$f: kept a crater under the policy's threshold"
+        last_in="$(grep '^        \[' "$fx/$f.json" | tail -n 1 | awk -F'[][, ]+' '{ print $2, $3, $4, $5, $6 - 1 }')"
+        last_out="$(grep '^        \[' "$saves/campaign1.json" | tail -n 1 | awk -F'[][, ]+' '{ print $2, $3, $4, $5, $6 }')"
+        [ "$last_in" = "$last_out" ] || fail "$f: the newest crater didn't come back one size smaller ($last_in vs $last_out)"
+    fi
 done
 ok
 
@@ -145,7 +160,7 @@ ok
 fresh
 cp "$fx/v0.json" "$saves/campaign1.json"
 play --no-session --feed "$tmp/quit.feed" || fail "playing a version-0 save exited non-zero"
-grep -q '"version": 2,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
+grep -q '"version": 3,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
 cmp -s "$fx/v0.json" "$saves/campaign1.json.v0" || fail "the version-0 save wasn't kept"
 cp "$saves/campaign1.json.v0" "$tmp/kept"
 play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-zero"
@@ -154,6 +169,7 @@ ok
 
 # 7. The rules, on paper; and bad rules refused.
 "$BIN" --no-session --campaign-sim >"$tmp/log" 2>&1 || fail "the campaign sim"
+cp "$tmp/log" "$tmp/sim.log"
 grep -q '^perfect commander: .*won after' "$tmp/log" || fail "the perfect commander didn't win"
 grep -q '^hopeless commander: lost' "$tmp/log" || fail "the hopeless commander didn't lose"
 data="$(cd "$here/../data" && pwd)"
@@ -206,4 +222,62 @@ grep -q '"stockpile": { "bombs": 400, "missiles": 13, "megabombs": 13 }' "$saves
     || fail "capacity 1 didn't load 200 bombs, 7 missiles and 7 mega bombs"
 ok
 
-echo "PASS campaign ($checks checks: 1000 round trips, 12 bad saves and 5 bad rule sets refused)"
+# 10. I-7: one value switches crater persistence off and nothing else breaks.
+#     The same sortie with "persist": false keeps the save's 200 craters
+#     exactly as they were (a save written with craters on loads with them
+#     off), and a save written with them off plays with them back on.
+data="$(cd "$here/../data" && pwd)"
+rm -rf "$tmp/nocraters"; cp -R "$data" "$tmp/nocraters"
+sed -i.bak 's/"persist": true/"persist": false/' "$tmp/nocraters/campaign.json"
+fresh
+cp "$fx/max-craters.json" "$saves/campaign1.json"
+play --data "$tmp/nocraters" --feed "$tmp/sortie.feed" || fail "craters off: normal play exited non-zero"
+rec="$(ls "$sessions"/*_m[0-9][0-9]-killed-*.rec 2>/dev/null)"
+[ -n "$rec" ] || fail "craters off: no sortie was flown"
+play --data "$tmp/nocraters" --replay "$rec" || fail "craters off: the sortie doesn't replay"
+diff <(grep '^        \[' "$fx/max-craters.json") <(grep '^        \[' "$saves/campaign1.json") >"$tmp/log" \
+    || fail "craters off: the save's craters changed"
+grep -q '"sorties": 1, "survived": 0' "$saves/campaign1.json" || fail "craters off: the sortie wasn't counted"
+cp "$saves/campaign1.json" "$tmp/written-off.json"
+fresh
+cp "$tmp/written-off.json" "$saves/campaign1.json"
+play --no-session --feed "$tmp/sortie.feed" || fail "a save written with craters off doesn't play with them on"
+grep -q '"sorties": 2, "survived": 0' "$saves/campaign1.json" || fail "craters back on: the sortie wasn't counted"
+ok
+
+# 11. The world in flight (Phase 8). The home flight again, from saves that
+#     differ in one thing each; every one must fly a different trail from
+#     the stock save's (they change what the sim sees), and come back saved.
+#     a. Ocale's gun (slot 11) already destroyed: it isn't there, and stays down.
+gun="$(fly_home 's/"buildings": \[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0\]/"buildings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]/')"
+cmp -s "$tmp/stock.digest" "$gun" && fail "a destroyed building was back in the air"
+grep -q '"buildings": \[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0\]' "$saves/campaign1.json" || fail "the destroyed gun didn't stay destroyed"
+#     b. A crater on screen 3, east of the pad: drawn back, and still there
+#        after (a size smaller: the enemy's turn settles the ground).
+hole="$(fly_home 's/"craters": \[\]/"craters": [[3, 2, 250, 186, 9]]/')"
+cmp -s "$tmp/stock.digest" "$hole" && fail "a saved crater wasn't drawn back in the sortie"
+grep -q '^        \[3, 2, 250, 186, 8\]$' "$saves/campaign1.json" || fail "the saved crater didn't come back one size smaller"
+#     c. An emplacement the player built, in screen 3's slot at x 125: drawn
+#        (the frame channel moves), and still standing after.
+emp="$(fly_home 's/"defenses": \[\]/"defenses": [[3, 125, 0]]/')"
+cmp -s "$tmp/stock.digest" "$emp" && fail "the emplacement wasn't drawn"
+grep -q '"defenses": \[\[3, 125, 0\]\]' "$saves/campaign1.json" || fail "the emplacement didn't come home standing"
+#     d. Ocale Base has fallen: the sortie takes off from NorthCape (where the
+#        same keys set it back down on a pad that still rearms), and the
+#        fallen base stays fallen.
+nc="$(fly_home 's/{ "screen": 3, "state": "intact" }/{ "screen": 3, "state": "destroyed" }/; s/"buildings": \[0,/"buildings": [1,/')"
+cmp -s "$tmp/stock.digest" "$nc" && fail "with Ocale down the sortie still took off from Ocale"
+grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the NorthCape sortie didn't come home"
+grep -q '{ "screen": 3, "state": "destroyed" }' "$saves/campaign1.json" || fail "the fallen base came back by itself"
+ok
+
+# 12. The rules on paper again, Phase 8's parts: a base threatened, left
+#     alone, fallen and retaken; one defended; and the soak, 50 enemy turns
+#     with nobody flying, in bounds every turn (the exit criterion).
+grep -q '^base taken and retaken: threatened, fell, recaptured' "$tmp/sim.log" || fail "the base wasn't taken and retaken"
+grep -q '^base defended: the attack broken' "$tmp/sim.log" || fail "the defence didn't hold"
+grep -q '^soak: 100 runs:' "$tmp/sim.log" || fail "the soak didn't run"
+grep -q '^steady commanders:' "$tmp/sim.log" || fail "the steady commanders didn't run"
+ok
+
+echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"

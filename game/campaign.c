@@ -3,6 +3,7 @@
 //
 
 #include "campaign.h"
+#include "crater.h"
 #include "base/json.h"
 
 #include <inttypes.h>
@@ -74,6 +75,19 @@ static void fill_v2(Campaign *c, const CampaignDefaults *d)
     for (int i = 0; i < CAMPAIGN_UPGRADES; i++) c->upgrades[i] = 0;
 }
 
+// Everything version 3 added: no reinforcements, no emplacements, no enemy
+// turns yet, no base under threat. (Version 2 couldn't hold a threatened base
+// or a kind of crater; its craters were converted as they were read.)
+static void fill_v3(Campaign *c, const CampaignDefaults *d)
+{
+    (void) d;
+    c->enemy_turns = 0;
+    for (int i = 0; i < c->nmaps; i++) {
+        c->maps[i].reinforcements = 0;
+        c->maps[i].ndefenses = 0;
+    }
+}
+
 void campaign_new(Campaign *c, const CampaignDefaults *d, const CampaignPilot *roster)
 {
     memset(c, 0, sizeof *c);
@@ -81,6 +95,7 @@ void campaign_new(Campaign *c, const CampaignDefaults *d, const CampaignPilot *r
     else campaign_default_roster(c->pilots);
     fill_v1(c, d);
     fill_v2(c, d);
+    fill_v3(c, d);
 }
 
 const char *campaign_upgrade_key(int axis)
@@ -113,8 +128,15 @@ static bool migrate_1_to_2(Campaign *c, const CampaignDefaults *d, char *err, si
     return true;
 }
 
+static bool migrate_2_to_3(Campaign *c, const CampaignDefaults *d, char *err, size_t errlen)
+{
+    (void) err; (void) errlen;
+    fill_v3(c, d);      // the living world starts quiet
+    return true;
+}
+
 typedef bool (*MigrateStep)(Campaign *, const CampaignDefaults *, char *, size_t);
-static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1, migrate_1_to_2 };
+static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1, migrate_1_to_2, migrate_2_to_3 };
 
 bool campaign_migrate(Campaign *c, int from, const CampaignDefaults *d, char *err, size_t errlen)
 {
@@ -175,7 +197,7 @@ static void put_double(Out *o, double v)
 
 static const char *base_state_name(CampaignBaseState s)
 {
-    return s == BASE_DESTROYED ? "destroyed" : "intact";
+    return s == BASE_DESTROYED ? "destroyed" : s == BASE_THREATENED ? "threatened" : "intact";
 }
 
 char *campaign_write(const Campaign *c, size_t *len)
@@ -190,8 +212,8 @@ char *campaign_write(const Campaign *c, size_t *len)
     put(&o, ",\n  \"seed\": \"%016" PRIx64 "\",\n", c->seed);
     put(&o, "  \"rng\": { \"world\": \"%016" PRIx64 "\", \"play\": \"%016" PRIx64 "\" },\n",
         c->rng_world, c->rng_play);
-    put(&o, "  \"counters\": { \"sorties\": %d, \"survived\": %d, \"score\": %d },\n",
-        (int) c->sorties, (int) c->survived, (int) c->score);
+    put(&o, "  \"counters\": { \"sorties\": %d, \"survived\": %d, \"score\": %d, \"enemy_turns\": %d },\n",
+        (int) c->sorties, (int) c->survived, (int) c->score, (int) c->enemy_turns);
     put(&o, "  \"stockpile\": { \"bombs\": %d, \"missiles\": %d, \"megabombs\": %d },\n",
         c->bombs, c->missiles, c->megabombs);
     put(&o, "  \"economy\": { \"funds\": %d, \"won\": %d, \"state\": \"%s\" },\n",
@@ -214,11 +236,15 @@ char *campaign_write(const Campaign *c, size_t *len)
         put(&o, "%s],\n      \"buildings\": [", m->nbases ? " " : "");
         for (int k = 0; k < m->nbuildings; k++)
             put(&o, "%s%d", k ? ", " : "", m->building_damage[k]);
+        put(&o, "],\n      \"reinforcements\": %d,\n      \"defenses\": [", m->reinforcements);
+        for (int k = 0; k < m->ndefenses; k++)
+            put(&o, "%s[%d, %d, %d]", k ? ", " : "", m->defenses[k].screen, m->defenses[k].x,
+                m->defenses[k].destroyed ? 1 : 0);
         put(&o, "],\n      \"craters\": [");
         for (int k = 0; k < m->ncraters; k++) {
             const CampaignCrater *h = &m->craters[k];
             put(&o, "%s\n        [%d, %d, %d, %d, %d]", k ? "," : "",
-                h->screen, h->x1, h->y1, h->x2, h->y2);
+                h->screen, h->kind, h->x, h->y, h->r);
         }
         put(&o, "%s]\n    }%s\n", m->ncraters ? "\n      " : "", i + 1 < c->nmaps ? "," : "");
     }
@@ -356,7 +382,10 @@ static bool read_pilot(Rd *r, int node, int i, CampaignPilot *p)
 
 static bool read_map(Rd *r, int node, int i, CampaignMap *m)
 {
-    static const char *const keys[] = { "id", "front_line", "bases", "buildings", "craters", NULL };
+    static const char *const keys2[] = { "id", "front_line", "bases", "buildings", "craters", NULL };
+    static const char *const keys3[] = { "id", "front_line", "bases", "buildings", "reinforcements",
+                                         "defenses", "craters", NULL };
+    const char *const *keys = r->version >= 3 ? keys3 : keys2;
     char where[48];
     snprintf(where, sizeof where, "maps[%d]", i);
     if (!only_keys(r, node, where, keys)) return false;
@@ -380,6 +409,8 @@ static bool read_map(Rd *r, int node, int i, CampaignMap *m)
         if (s < 0) return false;
         if (json_eq(r->j, s, "intact")) m->bases[k].state = BASE_INTACT;
         else if (json_eq(r->j, s, "destroyed")) m->bases[k].state = BASE_DESTROYED;
+        else if (r->version >= 3 && json_eq(r->j, s, "threatened")) m->bases[k].state = BASE_THREATENED;
+        else if (r->version >= 3) return fail(r, "%s.state: expected \"intact\", \"threatened\" or \"destroyed\"", bw);
         else return fail(r, "%s.state: expected \"intact\" or \"destroyed\"", bw);
     }
 
@@ -395,6 +426,25 @@ static bool read_map(Rd *r, int node, int i, CampaignMap *m)
         m->building_damage[k] = (uint8_t) v;
     }
 
+    if (r->version >= 3) {
+        if (!get_i16(r, node, where, "reinforcements", 0, CAMPAIGN_MAX_REINFORCE, &m->reinforcements)) return false;
+        a = need(r, node, where, "defenses");
+        if (a < 0) return false;
+        if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_DEFENSES)
+            return fail(r, "%s.defenses: expected a list of at most %d", where, CAMPAIGN_MAX_DEFENSES);
+        m->ndefenses = json_len(r->j, a);
+        for (int k = 0; k < m->ndefenses; k++) {
+            int h = json_at(r->j, a, k);
+            long v[3];
+            bool ok = json_kind(r->j, h) == JSON_ARRAY && json_len(r->j, h) == 3;
+            for (int q = 0; ok && q < 3; q++)
+                ok = json_long(r->j, json_at(r->j, h, q), &v[q]) && v[q] >= INT16_MIN && v[q] <= INT16_MAX;
+            if (!ok || v[2] < 0 || v[2] > 1)
+                return fail(r, "%s.defenses[%d]: expected [screen, x, destroyed 0/1]", where, k);
+            m->defenses[k] = (CampaignDefense) { (int16_t) v[0], (int16_t) v[1], v[2] == 1 };
+        }
+    }
+
     a = need(r, node, where, "craters");
     if (a < 0) return false;
     if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_CRATERS)
@@ -406,9 +456,23 @@ static bool read_map(Rd *r, int node, int i, CampaignMap *m)
         bool ok = json_kind(r->j, h) == JSON_ARRAY && json_len(r->j, h) == 5;
         for (int q = 0; ok && q < 5; q++)
             ok = json_long(r->j, json_at(r->j, h, q), &v[q]) && v[q] >= INT16_MIN && v[q] <= INT16_MAX;
-        if (!ok) return fail(r, "%s.craters[%d]: expected [screen, x1, y1, x2, y2]", where, k);
-        m->craters[k] = (CampaignCrater) { (int16_t) v[0], (int16_t) v[1], (int16_t) v[2],
-                                           (int16_t) v[3], (int16_t) v[4] };
+        if (r->version >= 3) {
+            if (!ok || v[1] < 1 || v[1] > CRATER_KIND_MAX || v[4] < 0 || v[4] > CRATER_MAX_RADIUS)
+                return fail(r, "%s.craters[%d]: expected [screen, kind 1-%d, x, y, radius 0-%d]", where, k,
+                            CRATER_KIND_MAX, CRATER_MAX_RADIUS);
+            m->craters[k] = (CampaignCrater) { (int16_t) v[0], (uint8_t) v[1], (int16_t) v[2],
+                                               (int16_t) v[3], (int16_t) v[4] };
+        } else {
+            // Versions 1-2 kept a rectangle. (Nothing ever wrote one: Phase 6
+            // carried the list, Phase 8 is the first to fill it.) It reads as a
+            // bomb crater filling the rectangle's shorter side.
+            if (!ok) return fail(r, "%s.craters[%d]: expected [screen, x1, y1, x2, y2]", where, k);
+            long w = labs(v[3] - v[1]), h2 = labs(v[4] - v[2]);
+            long rad = (w < h2 ? w : h2) / 2;
+            m->craters[k] = (CampaignCrater) { (int16_t) v[0], CRATER_BOMB, (int16_t) ((v[1] + v[3]) / 2),
+                                               (int16_t) ((v[2] + v[4]) / 2),
+                                               (int16_t) (rad > CRATER_MAX_RADIUS ? CRATER_MAX_RADIUS : rad) };
+        }
     }
     return true;
 }
@@ -453,7 +517,7 @@ static bool read_v2_parts(Rd *r, Campaign *c)
     return true;
 }
 
-// Versions 1 and 2 (2 adds "economy" and "chopper").
+// Versions 1 to 3 (2 adds "economy" and "chopper"; 3 adds to the maps and counters).
 static bool read_v1(Rd *r, Campaign *c)
 {
     static const char *const keys1[] = { "version", "name", "seed", "rng", "counters", "stockpile",
@@ -463,7 +527,9 @@ static bool read_v1(Rd *r, Campaign *c)
                                          "offered", "current_map", "maps", "pilots", NULL };
     const char *const *keys = r->version >= 2 ? keys2 : keys1;
     static const char *const rng_keys[] = { "world", "play", NULL };
-    static const char *const cnt_keys[] = { "sorties", "survived", "score", NULL };
+    static const char *const cnt_keys2[] = { "sorties", "survived", "score", NULL };
+    static const char *const cnt_keys3[] = { "sorties", "survived", "score", "enemy_turns", NULL };
+    const char *const *cnt_keys = r->version >= 3 ? cnt_keys3 : cnt_keys2;
     static const char *const stk_keys[] = { "bombs", "missiles", "megabombs", NULL };
     if (!only_keys(r, 0, "save", keys)) return false;
     if (!get_str(r, 0, "save", "name", c->name, sizeof c->name)) return false;
@@ -479,6 +545,7 @@ static bool read_v1(Rd *r, Campaign *c)
     if (!get_i32(r, o, "counters", "sorties", 0, INT32_MAX, &c->sorties)) return false;
     if (!get_i32(r, o, "counters", "survived", 0, INT32_MAX, &c->survived)) return false;
     if (!get_i32(r, o, "counters", "score", INT32_MIN, INT32_MAX, &c->score)) return false;
+    if (r->version >= 3 && !get_i32(r, o, "counters", "enemy_turns", 0, INT32_MAX, &c->enemy_turns)) return false;
 
     o = need(r, 0, "save", "stockpile");
     if (o < 0 || !only_keys(r, o, "stockpile", stk_keys)) return false;
@@ -553,23 +620,28 @@ bool campaign_equal(const Campaign *a, const Campaign *b)
         a->score != b->score || a->bombs != b->bombs || a->missiles != b->missiles ||
         a->megabombs != b->megabombs || a->noffered != b->noffered ||
         a->current_map != b->current_map || a->nmaps != b->nmaps ||
-        a->funds != b->funds || a->won != b->won || a->state != b->state ||
+        a->funds != b->funds || a->won != b->won || a->state != b->state || a->enemy_turns != b->enemy_turns ||
         memcmp(a->upgrades, b->upgrades, sizeof a->upgrades))
         return false;
     if (memcmp(a->offered, b->offered, (size_t) a->noffered * sizeof a->offered[0])) return false;
     for (int i = 0; i < a->nmaps; i++) {
         const CampaignMap *x = &a->maps[i], *y = &b->maps[i];
         if (strcmp(x->id, y->id) || x->front_line != y->front_line || x->nbases != y->nbases ||
-            x->nbuildings != y->nbuildings || x->ncraters != y->ncraters)
+            x->nbuildings != y->nbuildings || x->ncraters != y->ncraters ||
+            x->reinforcements != y->reinforcements || x->ndefenses != y->ndefenses)
             return false;
+        for (int k = 0; k < x->ndefenses; k++)
+            if (x->defenses[k].screen != y->defenses[k].screen || x->defenses[k].x != y->defenses[k].x ||
+                x->defenses[k].destroyed != y->defenses[k].destroyed)
+                return false;
         for (int k = 0; k < x->nbases; k++)
             if (x->bases[k].screen != y->bases[k].screen || x->bases[k].state != y->bases[k].state)
                 return false;
         if (memcmp(x->building_damage, y->building_damage, (size_t) x->nbuildings)) return false;
         for (int k = 0; k < x->ncraters; k++) {
             const CampaignCrater *p = &x->craters[k], *q = &y->craters[k];
-            if (p->screen != q->screen || p->x1 != q->x1 || p->y1 != q->y1 ||
-                p->x2 != q->x2 || p->y2 != q->y2)
+            if (p->screen != q->screen || p->kind != q->kind || p->x != q->x ||
+                p->y != q->y || p->r != q->r)
                 return false;
         }
     }
@@ -638,6 +710,7 @@ static void t_campaign(Campaign *c)
     c->won = (int32_t) t_range(0, INT32_MAX);
     c->state = (CampaignState) t_range(0, 2);
     for (int i = 0; i < CAMPAIGN_UPGRADES; i++) c->upgrades[i] = (int16_t) t_range(0, CAMPAIGN_UPGRADE_MAX);
+    c->enemy_turns = (int32_t) t_range(0, INT32_MAX);
     c->nmaps = (int) t_range(1, CAMPAIGN_MAX_MAPS);
     c->current_map = (int) t_range(0, c->nmaps - 1);
     for (int i = 0; i < c->nmaps; i++) {
@@ -647,17 +720,22 @@ static void t_campaign(Campaign *c)
         m->nbases = (int) t_range(0, CAMPAIGN_MAX_BASES);
         for (int k = 0; k < m->nbases; k++)
             m->bases[k] = (CampaignBase) { (int16_t) t_range(INT16_MIN, INT16_MAX),
-                                           t_range(0, 1) ? BASE_DESTROYED : BASE_INTACT };
+                                           (CampaignBaseState) t_range(0, 2) };
         m->nbuildings = (int) t_range(0, CAMPAIGN_MAX_BUILDINGS);
         for (int k = 0; k < m->nbuildings; k++) m->building_damage[k] = (uint8_t) t_range(0, 255);
+        m->reinforcements = (int16_t) t_range(0, CAMPAIGN_MAX_REINFORCE);
+        m->ndefenses = (int) t_range(0, CAMPAIGN_MAX_DEFENSES);
+        for (int k = 0; k < m->ndefenses; k++)
+            m->defenses[k] = (CampaignDefense) { (int16_t) t_range(INT16_MIN, INT16_MAX),
+                                                 (int16_t) t_range(INT16_MIN, INT16_MAX), t_range(0, 1) == 1 };
         // a third empty, a third full, the rest anywhere between (I-7)
         long pick = t_range(0, 2);
         m->ncraters = pick == 0 ? 0 : pick == 1 ? CAMPAIGN_MAX_CRATERS : (int) t_range(1, CAMPAIGN_MAX_CRATERS);
         for (int k = 0; k < m->ncraters; k++)
             m->craters[k] = (CampaignCrater) {
+                (int16_t) t_range(INT16_MIN, INT16_MAX), (uint8_t) t_range(1, CRATER_KIND_MAX),
                 (int16_t) t_range(INT16_MIN, INT16_MAX), (int16_t) t_range(INT16_MIN, INT16_MAX),
-                (int16_t) t_range(INT16_MIN, INT16_MAX), (int16_t) t_range(INT16_MIN, INT16_MAX),
-                (int16_t) t_range(INT16_MIN, INT16_MAX) };
+                (int16_t) t_range(0, CRATER_MAX_RADIUS) };
     }
     for (int i = 0; i < CAMPAIGN_PILOTS; i++) {
         CampaignPilot *p = &c->pilots[i];

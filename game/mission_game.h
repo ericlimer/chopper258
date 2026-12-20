@@ -257,7 +257,9 @@ static bool effects_check(const EffectList *l, char *err, size_t errlen, int id)
     return true;
 }
 
-bool game_set_missions(const Missions *ms, char *err, size_t errlen)
+// Every condition and effect of every mission in `ms`, against the engine's
+// tables. Also run on the campaign's operations (game/campaign_hub.h).
+static bool missions_check(const Missions *ms, char *err, size_t errlen)
 {
     for (int i = 0; i < ms->n; i++) {
         const Mission *m = &ms->m[i];
@@ -268,6 +270,12 @@ bool game_set_missions(const Missions *ms, char *err, size_t errlen)
         for (int o = 0; o < m->noutcomes; o++)
             if (!cond_check(&m->outcomes[o].when, err, errlen, m->id)) return false;
     }
+    return true;
+}
+
+bool game_set_missions(const Missions *ms, char *err, size_t errlen)
+{
+    if (!missions_check(ms, err, errlen)) return false;
     for (int d = 1; d <= 4; d++)
         if (mission_bucket_size(ms, d) == 0) {
             snprintf(err, errlen, "no mission has \"advisory_difficulty\" %d: SELECT MISSION offers "

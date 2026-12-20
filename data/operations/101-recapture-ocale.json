@@ -1,0 +1,38 @@
+{
+  "id": 101,
+  "name": "RECAPTURE OCALE",
+  "verb": "base_recapture",
+  "advisory_difficulty": 3,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "Ocale Base has fallen. The enemy left one helicopter to guard the ruins, which is either an insult or an oversight. You take off from NorthCape, 12 miles east. Fly home, shoot down the guard, and land on the Ocale pad. Engineers will follow with the paperwork. Retaking a base is not free: the bill comes after you land."
+  },
+  "setup": [
+    {"clear_heli_posts": [1, 2, 3]},
+    {"spawn": "heli", "x": -3700, "y": 50, "tag": 1}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "screen": 3, "entity_dead": "heli"},
+      "text": [" Ocale Base is ours again. The",
+               "engineers are sweeping up and the",
+               "coffee machine has been located.",
+               "Nobody mention the carpet."],
+      "score": 80, "hate": 0 },
+    { "when": {"pilot_alive": true, "screen": 3, "entity_alive": "heli"},
+      "text": [" You landed at Ocale with the guard",
+               "still flying over it. It is hard to",
+               "claim a base somebody else is",
+               "patrolling. Try again with bombs."],
+      "score": 10, "hate": 2 },
+    { "when": {"pilot_alive": true, "not": {"screen": 3}},
+      "text": [" Ocale Base is still in enemy hands.",
+               "Landing somewhere else does not",
+               "count, however nice the view."],
+      "score": 5, "hate": 2 },
+    { "when": {"pilot_alive": false},
+      "text": [" You died trying to take back Ocale",
+               "Base. A plaque will go up there,",
+               "once somebody takes it back."],
+      "score": 2, "hate": -1 }
+  ]
+}

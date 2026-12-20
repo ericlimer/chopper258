@@ -17,6 +17,17 @@
 // reaching `victory_front_line` wins the map; no living pilot and no money to
 // recruit one loses the campaign.
 //
+// Phase 8 (issue #10) makes the world take a turn back. After every settled
+// sortie the enemy repairs what it holds, its factories mass reinforcements,
+// and it may counterattack: the front line gives a screen and the friendly base
+// nearest it is threatened. A threatened base is defended by winning a mission
+// that "defends" it (one is always offered); left alone, it falls at the next
+// enemy turn. A fallen base is retaken by a "recaptures" mission (clear the
+// screen, land on its pad, pay). Every base gone loses the campaign. Buildings
+// have functions (data/campaign.json "buildings"): bases rearm and repair,
+// emplacements shoot, radars watch, factories reinforce. Craters persist as
+// compact data, filtered and smoothed by a policy that one value switches off.
+//
 // Plain data and arithmetic: no game globals, no files beyond the loader, no
 // RNG of its own (the caller passes rng_world's draw in).
 
@@ -26,15 +37,66 @@
 #include <stdint.h>
 
 #define RULES_MAX_POOL 64
+#define RULES_MAX_NEEDS 4
+#define NO_SCREEN (-1000)  // "none" for a screen field (screen ids are -100..100)
 
 enum { MUNI_BOMBS, MUNI_MISSILES, MUNI_MEGABOMBS, MUNI_COUNT };
 
 typedef struct {
-    int  mission;        // mission id (data/missions/)
+    int  mission;        // mission id (data/missions/ or data/operations/)
     int  theatre;        // the screen its objective is on
     bool push;           // won, it moves the front line past the theatre
     int  reward;         // paid on top of the score when won (half when partly done)
+    // Phase 8
+    int  needs[RULES_MAX_NEEDS];   // building slots that must stand for it to be offered
+    int  nneeds;
+    int  defends;        // won, it lifts the threat on this base's screen (NO_SCREEN: none)
+    int  recaptures;     // offered only while this base is destroyed; won, retakes it
+    bool on_demand;      // offered only when needed (a defends/recaptures operation)
 } PoolEntry;
+
+// What a building slot does (data/campaign.json "buildings"). The slots and
+// where they are drawn are the original's (game/chopper2.c); the functions are
+// data.
+typedef enum {
+    BLD_TARGET,          // just something to blow up
+    BLD_BASE,            // a friendly base: its pad rearms and repairs while it stands
+    BLD_EMPLACEMENT,     // a friendly gun: shoots at enemy helicopters on its screen
+    BLD_RADAR,           // enemy: emboldens counterattacks. Friendly: COMMAND sees them coming
+    BLD_FACTORY,         // enemy: masses reinforcements between sorties
+    BLD_FUNCTION_COUNT
+} BuildingFunction;
+
+typedef struct {
+    int              slot;     // 1-based, as building[] is
+    int              screen;
+    BuildingFunction fn;
+    char             name[24]; // optional: what the screens call it ("Ocale Base")
+} BuildingDef;
+
+// I-7: craters persist only through this policy. `persist` false switches the
+// whole layer off (nothing kept, nothing drawn back) without touching anything
+// else; craters already in a save are left alone, so turning it back on finds
+// them again.
+typedef struct {
+    bool persist;
+    int  min_radius;      // smaller craters aren't kept (severity threshold)
+    int  max_per_map;     // past this, the oldest go first
+    int  smooth_per_turn; // each enemy turn every crater's radius shrinks this much
+} CraterPolicy;
+
+typedef struct {
+    int repair_chance;            // percent, per destroyed building it holds, per turn
+    int repairs_per_turn;
+    int reinforce_chance;         // percent, per standing factory it holds, per turn
+    int max_reinforcements;
+    int raid_size;                // reinforcements that fly out to meet one sortie, at most
+    int attack_base;              // percent chance of a counterattack each turn...
+    int attack_per_reinforcement; // ...plus this per helicopter massing
+    int attack_per_radar;         // ...plus this per radar it holds
+    int attack_max;
+    int min_front_line;           // the line is never pushed west of this
+} EnemyRules;
 
 typedef struct {
     char      map[CAMPAIGN_ID_MAX + 1];
@@ -53,6 +115,14 @@ typedef struct {
     int       survival_max;
     int       npool;
     PoolEntry pool[RULES_MAX_POOL];
+    // Phase 8
+    int          nbuildings;
+    BuildingDef  buildings[CAMPAIGN_MAX_BUILDINGS];   // by slot order
+    CraterPolicy craters;
+    EnemyRules   enemy;
+    int          emplacement_price;   // a new gun in a free slot
+    int          repair_price;        // rebuilding a friendly gun or radar
+    int          recapture_price;     // paid when a recapture is won
     uint64_t  hash;                 // FNV-1a of the file's bytes
 } CampaignRules;
 
@@ -70,10 +140,66 @@ int  rules_screens_held(const CampaignMap *m, const int *ids, int nids);
 // everything else always.
 bool rules_eligible(const CampaignRules *r, const PoolEntry *e, int front_line);
 
-// Draw this turn's offered set into c->offered (c->noffered). One push mission
-// first when any is eligible, then the rest from everything eligible, no
-// repeats; listed cheapest reward first. `rnd(n)` returns 0..n-1 (rng_world).
+// ...and with the world as it is (Phase 8): the buildings it needs standing,
+// a recapture only while its base is down, an on-demand defence only while its
+// base is threatened.
+bool rules_offerable(const CampaignRules *r, const Campaign *c, const PoolEntry *e);
+
+// Draw this turn's offered set into c->offered (c->noffered). First a mission
+// that defends each threatened base, then one push mission when any is
+// eligible, then a recapture for each fallen base, then the rest from
+// everything offerable; no repeats; listed cheapest reward first. `rnd(n)`
+// returns 0..n-1 (rng_world).
 void campaign_draw_offers(Campaign *c, const CampaignRules *r, uint16_t (*rnd)(uint16_t));
+
+// --- the world (Phase 8) ---------------------------------------------------
+
+const char        *rules_function_name(BuildingFunction f);
+const BuildingDef *rules_building(const CampaignRules *r, int slot);
+// The building slot of the base on `screen`, or 0.
+int                rules_base_slot(const CampaignRules *r, int screen);
+// What to call a building: its "name", or "the radar on screen 8". `out` holds 40.
+const char        *rules_building_name(const BuildingDef *d, char *out, size_t n);
+// The base on `screen` by name ("the base on screen N" if it has none).
+const char        *rules_base_name(const CampaignRules *r, int screen, char *out, size_t n);
+CampaignBase      *campaign_base_at(CampaignMap *m, int screen);
+bool               rules_standing(const CampaignMap *m, int slot);
+// Screens with a lower id than the front line are friendly.
+static inline bool rules_friendly(const CampaignMap *m, int screen) { return screen < m->front_line; }
+
+// Replace the map's craters with `in` (oldest first) as the policy keeps them:
+// none below the severity threshold, none wholly inside another on its screen,
+// at most max_per_map (newest kept). With persist off the map's craters are
+// left exactly as they were. Returns how many are kept.
+int  campaign_keep_craters(CampaignMap *m, const CampaignRules *r, const CampaignCrater *in, int n);
+void campaign_clear_craters(CampaignMap *m, int screen);
+
+// A base's slot and state move together: destroyed <-> damaged.
+void campaign_set_base(CampaignMap *m, const CampaignRules *r, int screen, CampaignBaseState s);
+
+typedef struct {
+    int  fallen[CAMPAIGN_MAX_BASES];   // screens of bases that fell (a threat left alone)
+    int  nfallen;
+    int  repaired[CAMPAIGN_MAX_BUILDINGS];   // slots the enemy rebuilt
+    int  nrepaired;
+    int  reinforced;          // reinforcements added this turn
+    int  reinforcements;      // massing now
+    int  attack_chance;       // percent, this turn
+    bool attacked;
+    int  threatened;          // screen of the base now threatened, or NO_SCREEN
+    int  front_from, front_to;
+    int  craters_from, craters_to;
+    bool defeat;              // ...and that was the last base
+} EnemyTurn;
+
+// The enemy's turn, after a sortie is settled. Does nothing once the campaign
+// is lost. Draws from `rnd` (rng_world) in a fixed order.
+EnemyTurn campaign_enemy_turn(Campaign *c, const CampaignRules *r, uint16_t (*rnd)(uint16_t));
+
+// Percent chance of a counterattack with the world as it is.
+int  rules_attack_chance(const CampaignRules *r, const CampaignMap *m);
+// Standing radars on friendly screens: COMMAND can see the enemy coming.
+bool rules_has_radar(const CampaignRules *r, const CampaignMap *m);
 
 // What a sortie did, as the settlement needs it.
 typedef struct {
@@ -87,6 +213,9 @@ typedef struct {
 
 typedef struct {
     int     pay, score_pay, stipend, replacement;   // money in (and out)
+    int     recapture_cost;  // paid for a base retaken
+    int     relieved;        // the base whose threat was lifted, or NO_SCREEN
+    int     recaptured;      // the base retaken, or NO_SCREEN
     int16_t returned[MUNI_COUNT];
     int     front_from, front_to;
     bool    won;             // the mission was won outright
@@ -107,6 +236,10 @@ int  rules_survival_chance(const CampaignRules *r, int sorties);
 // --campaign-sim: whole campaigns played out on paper against these rules --
 // a commander who wins everything must win the map, one who loses everything
 // must lose the campaign, and a thousand random ones must keep every rule
-// (offers eligible, funds never negative, the line never retreating). Prints a
-// summary; 0 when all of it holds. `mission_ok(id)` says a mission id exists.
+// (offers eligible, funds never negative, the line retreating only on the
+// enemy's turn and a screen at a time). Phase 8 adds a base taken and retaken,
+// a base defended, and the soak: 50 enemy turns with no sorties at all must
+// leave a world that is in bounds, has moved, and keeps still once lost.
+// Prints a summary; 0 when all of it holds. `mission_ok(id)` says a mission id
+// exists.
 int  campaign_sim(const CampaignRules *r, bool (*mission_ok)(int));

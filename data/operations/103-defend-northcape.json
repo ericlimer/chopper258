@@ -1,0 +1,37 @@
+{
+  "id": 103,
+  "name": "DEFEND NORTHCAPE",
+  "verb": "defend",
+  "advisory_difficulty": 2,
+  "offer_slot": 0,
+  "briefing": {
+    "text": "The enemy is massing against NorthCape Base, 12 miles east of Ocale. An attack helicopter is already on its way there. Get to NorthCape first, shoot it down, and keep the base standing. If nobody stops it, NorthCape falls when the enemy next moves. Return home after mission complete."
+  },
+  "setup": [
+    {"clear_heli_posts": [1, 2, 3]},
+    {"spawn": "heli", "x": 5200, "y": 50, "tag": 1}
+  ],
+  "outcomes": [
+    { "when": {"pilot_alive": true, "entity_dead": "heli", "building_alive": 10},
+      "text": [" The attack on NorthCape is broken.",
+               "The base sends its thanks and a",
+               "crate of something it calls coffee."],
+      "score": 75, "hate": 0 },
+    { "when": {"pilot_alive": true, "entity_alive": "heli", "building_alive": 10},
+      "text": [" NorthCape is still standing, but",
+               "the helicopter you were sent to stop",
+               "is still flying. So is the attack."],
+      "score": 5, "hate": 2 },
+    { "when": {"building_dead": 10},
+      "text": [" NorthCape Base was destroyed while",
+               "you were supposed to be defending",
+               "it. The enemy would like to thank",
+               "you for not getting in the way."],
+      "score": 2, "hate": 2 },
+    { "when": {"pilot_alive": false, "building_alive": 10},
+      "text": [" You were killed defending NorthCape.",
+               "It is still standing. That will",
+               "have to do."],
+      "score": 20, "hate": -1 }
+  ]
+}

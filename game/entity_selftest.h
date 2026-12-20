@@ -21,15 +21,10 @@ static void st_check(bool ok, const char *what)
     if (!ok) st_failures++;
 }
 
-// ( Free the crater captures, as gamecode() does after every mission. )
+// ( Craters used to be captured pictures that had to be freed between missions;
+//   since Phase 8 they are plain numbers and there is nothing to free. )
 static bool st_holes;
-static void st_free_holes(void)
-{
-    int16_t k;
-    if (!st_holes) return;
-    for (k = 1; k <= MaxHoles; k++) freemem(hole.image[k], hole.size[k]);
-    st_holes = false;
-}
+static void st_free_holes(void) { st_holes = false; }
 
 // ( A mission-shaped start without the title screen: day, WIMP loadout, no screen
 //   hooks spawning the legacy heli, chopper hovering at (cx, cy). )

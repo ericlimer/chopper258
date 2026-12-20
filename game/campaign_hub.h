@@ -37,14 +37,54 @@ static int16_t camp_drawn[MUNI_COUNT];       // ...plus what resupply drew since
 static const char *const rating_name[5] = { "", "easy", "regular", "hard", "very hard" };
 static char hub_msg[160];                    // shown once on COMMAND's bottom line instead of the keys
 
-static bool camp_mission_ok(int id) { return world_missions && mission_by_id(world_missions, id); }
+static const Missions *world_ops;            // data/operations/ (Phase 8): only COMMAND offers them
+
+static int CampaignWorldEnd(void);           // game/campaign_world.h
+
+// A mission COMMAND can offer: one of the twenty-odd, or an operation.
+static const Mission *camp_mission(int id)
+{
+    const Mission *m = world_missions ? mission_by_id(world_missions, id) : NULL;
+    if (!m && world_ops) m = mission_by_id(world_ops, id);
+    return m;
+}
+
+static bool camp_mission_ok(int id) { return camp_mission(id) != NULL; }
+
+// Phase 8: the campaign's operations, checked like any mission, and never
+// sharing an id with one (the roster's counters and the digest go by id).
+bool game_set_operations(const Missions *ops, char *err, size_t errlen)
+{
+    if (!missions_check(ops, err, errlen)) return false;
+    for (int i = 0; i < ops->n; i++)
+        if (world_missions && mission_by_id(world_missions, ops->m[i].id)) {
+            snprintf(err, errlen, "operation %d has the same id as a mission in data/missions/", ops->m[i].id);
+            return false;
+        }
+    world_ops = ops;
+    return true;
+}
 
 bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen)
 {
+    if (r->nbuildings > MapBuildings) {
+        snprintf(err, errlen, "buildings: the map has %d building slots, not %d", MapBuildings, r->nbuildings);
+        return false;
+    }
+    for (int i = 0; i < r->nbuildings; i++) {
+        bool found = false;
+        for (int k = 0; k < map_screen_count(world_map) && !found; k++)
+            found = map_screen_id(world_map, k) == r->buildings[i].screen;
+        if (!found) {
+            snprintf(err, errlen, "buildings: slot %d's screen %d isn't a screen of the map", r->buildings[i].slot,
+                     r->buildings[i].screen);
+            return false;
+        }
+    }
     for (int i = 0; i < r->npool; i++) {
         const PoolEntry *e = &r->pool[i];
         if (!camp_mission_ok(e->mission)) {
-            snprintf(err, errlen, "pool: mission %d doesn't exist in data/missions/", e->mission);
+            snprintf(err, errlen, "pool: mission %d doesn't exist in data/missions/ or data/operations/", e->mission);
             return false;
         }
         bool found = false;
@@ -209,7 +249,16 @@ static void hub_strip(int top, int h)
             if (m->bases[b].state == BASE_DESTROYED) {
                 line((int16_t) (px - 3), (int16_t) (gy - 10), (int16_t) (px + 5), (int16_t) (gy - 2));
                 line((int16_t) (px + 5), (int16_t) (gy - 10), (int16_t) (px - 3), (int16_t) (gy - 2));
+            } else if (m->bases[b].state == BASE_THREATENED) {   // ( Phase 8: under attack )
+                line((int16_t) (px + 2), (int16_t) (gy - 16), (int16_t) (px + 2), (int16_t) (gy - 13));
+                putpixel((int16_t) (px + 2), (int16_t) (gy - 11), 3);
             }
+        }
+        for (int d = 0; d < m->ndefenses; d++) {   // ( Phase 8: emplacements, a dot on the ground )
+            if (m->defenses[d].screen != id || m->defenses[d].destroyed) continue;
+            int px = cx + m->defenses[d].x * colw / 320, gy = ground_mid > top + h - 1 ? top + h - 1 : ground_mid;
+            putpixel((int16_t) px, (int16_t) (gy - 1), 3);
+            putpixel((int16_t) (px + 1), (int16_t) (gy - 1), 3);
         }
     }
     // the front line
@@ -308,6 +357,119 @@ static void Recruit(void)
     snprintf(hub_msg, sizeof hub_msg, "%s has signed up. He has no idea what for.", name);
 }
 
+// --- the world, at COMMAND (Phase 8) ----------------------------------------
+
+// One line under the purse: a base under threat, else a fallen one, else what
+// a radar can see of the enemy (or that nothing can).
+static void hub_world_line(int y)
+{
+    const CampaignMap *m = camp_map();
+    char name[40];
+    for (int b = 0; b < m->nbases; b++)
+        if (m->bases[b].state == BASE_THREATENED) {
+            say(8, y, 3, "%s is under attack. Defend it or lose it.",
+                rules_base_name(camp_rules, m->bases[b].screen, name, sizeof name));
+            return;
+        }
+    for (int b = 0; b < m->nbases; b++)
+        if (m->bases[b].state == BASE_DESTROYED) {
+            say(8, y, 3, "%s has fallen. A recapture is on offer.",
+                rules_base_name(camp_rules, m->bases[b].screen, name, sizeof name));
+            return;
+        }
+    if (rules_has_radar(camp_rules, m))
+        say(8, y, 2, "Radar: %d enemy %s massing, %d%% chance they attack.", m->reinforcements,
+            plural(m->reinforcements, "helicopter", "helicopters"), rules_attack_chance(camp_rules, m));
+    else
+        say(8, y, 2, "No radar of ours. The enemy's plans are anyone's guess.");
+}
+
+// B at COMMAND: rebuild a friendly gun or radar, repair an emplacement, or put
+// a new one in a free terrain slot on a friendly screen (Phase 3's slots).
+enum { BUILD_REBUILD, BUILD_REPAIR, BUILD_NEW };
+typedef struct {
+    int  what, index, screen, x, price;
+    char label[64];
+} BuildOption;
+
+static int build_options(BuildOption *o, int max)
+{
+    CampaignMap *m = camp_map();
+    int n = 0;
+    char name[40];
+    for (int i = 0; i < camp_rules->nbuildings && n < max; i++) {
+        const BuildingDef *d = &camp_rules->buildings[i];
+        if ((d->fn != BLD_EMPLACEMENT && d->fn != BLD_RADAR) || !rules_friendly(m, d->screen) ||
+            rules_standing(m, d->slot)) continue;
+        o[n] = (BuildOption) { BUILD_REBUILD, d->slot, d->screen, 0, camp_rules->repair_price, "" };
+        snprintf(o[n].label, sizeof o[n].label, "Rebuild %s", rules_building_name(d, name, sizeof name));
+        n++;
+    }
+    for (int k = 0; k < m->ndefenses && n < max; k++) {
+        if (!m->defenses[k].destroyed || !rules_friendly(m, m->defenses[k].screen)) continue;
+        o[n] = (BuildOption) { BUILD_REPAIR, k, m->defenses[k].screen, m->defenses[k].x, camp_rules->repair_price, "" };
+        snprintf(o[n].label, sizeof o[n].label, "Repair the emplacement on screen %d", m->defenses[k].screen);
+        n++;
+    }
+    int ids[64], nid = camp_screen_ids(ids, 64);
+    for (int i = nid - 1; i >= 0 && n < max && m->ndefenses < CAMPAIGN_MAX_DEFENSES; i--) {   // nearest the front first
+        if (!rules_friendly(m, ids[i])) continue;
+        int xs[32], ns = terrain_slots(world_terrain, ids[i], xs, 32);
+        for (int s = 0; s < ns; s++) {
+            bool used = false;
+            for (int k = 0; k < m->ndefenses; k++) used |= m->defenses[k].screen == ids[i] && m->defenses[k].x == xs[s];
+            if (used) continue;
+            o[n] = (BuildOption) { BUILD_NEW, 0, ids[i], xs[s], camp_rules->emplacement_price, "" };
+            snprintf(o[n].label, sizeof o[n].label, "New emplacement on screen %d", ids[i]);
+            n++;
+            break;   // one offer per screen
+        }
+    }
+    return n;
+}
+
+static void BuildScreen(void)
+{
+    BuildOption opt[8];
+    for (;;) {
+        int n = build_options(opt, 8);
+        setgraphmode(3);
+        cleardevice();
+        settextstyle(2, 0, 4);
+        setcolor(3);
+        rectangle(2, 2, 317, 197);
+        say(8, 6, 2, "BUILD   friendly screens only");
+        char funds[24];
+        snprintf(funds, sizeof funds, "$%d", (int) cur_campaign->funds);
+        say(312 - text_measure(4, funds), 6, 3, "%s", funds);
+        say(8, 20, 1, "Guns shoot at enemy helicopters on their screen.");
+        say(8, 30, 1, "Blown apart, a gun is lost until it's repaired.");
+        if (n == 0) say(16, 50, 1, "Nothing to build: every slot behind the line is taken.");
+        for (int i = 0; i < n; i++) {
+            say(12, 50 + i * 12, 1, "%d) %s", i + 1, opt[i].label);
+            say(260, 50 + i * 12, 2, "$%d", opt[i].price);
+        }
+        if (hub_msg[0]) { hub_prompt("%s", hub_msg); hub_msg[0] = 0; }
+        else hub_prompt(n ? "1-%d build   Esc back" : "Esc back", n);
+        char k = readkey();
+        if (k == 27) return;
+        if (k < '1' || k >= '1' + n) continue;
+        BuildOption *b = &opt[k - '1'];
+        if (cur_campaign->funds < b->price) {
+            snprintf(hub_msg, sizeof hub_msg, "That's $%d. You have $%d.", b->price, (int) cur_campaign->funds);
+            continue;
+        }
+        CampaignMap *m = camp_map();
+        cur_campaign->funds -= b->price;
+        if (b->what == BUILD_REBUILD) m->building_damage[b->index - 1] = 0;
+        else if (b->what == BUILD_REPAIR) m->defenses[b->index].destroyed = false;
+        else m->defenses[m->ndefenses++] = (CampaignDefense) { (int16_t) b->screen, (int16_t) b->x, false };
+        campaign_clear_craters(m, b->screen);   // ( the site is cleared to build on )
+        CampaignSaveRoster();   // ironman: what's bought is bought
+        snprintf(hub_msg, sizeof hub_msg, "Done. $%d left.", (int) cur_campaign->funds);
+    }
+}
+
 // --- COMMAND -----------------------------------------------------------------
 
 static void hub_draw(int sel)
@@ -335,35 +497,44 @@ static void hub_draw(int sel)
     say(8, 92, 1, "Stock: %d bombs, %d missiles, %d mega bombs.", c->bombs, c->missiles, c->megabombs);
     say(8, 102, 1, "Armor %d, capacity %d, engine %d.  %d %s alive.", c->upgrades[0], c->upgrades[1],
         c->upgrades[2], camp_alive_count(), plural(camp_alive_count(), "pilot", "pilots"));
+    hub_world_line(112);
 
     if (c->state == CAMPAIGN_LOST) {
-        say(8, 120, 3, "CAMPAIGN LOST");
-        say(8, 132, 1, "No pilots left, and no money to hire one.");
-        say(8, 142, 1, "The General has taken up gardening.");
+        bool bases_left = false;
+        for (int i = 0; i < m->nbases; i++) bases_left |= m->bases[i].state != BASE_DESTROYED;
+        say(8, 124, 3, "CAMPAIGN LOST");
+        say(8, 136, 1, bases_left || m->nbases == 0 ? "No pilots left, and no money to hire one."
+                                                   : "Every base is gone. There is nowhere to land.");
+        say(8, 146, 1, "The General has taken up gardening.");
         hub_prompt("P roster   Esc quit");
         return;
     }
-    say(8, 116, 2, c->state == CAMPAIGN_WON ? "OFFERED (the map is won; the war isn't)"
+    say(8, 124, 2, c->state == CAMPAIGN_WON ? "OFFERED (the map is won; the war isn't)"
                                              : "OFFERED (taking one forfeits the others)");
     for (int k = 0; k < c->noffered; k++) {
-        const Mission *ms = mission_by_id(world_missions, c->offered[k]);
+        const Mission *ms = camp_mission(c->offered[k]);
         const PoolEntry *e = rules_pool_entry(camp_rules, c->offered[k]);
         if (!ms || !e) continue;
-        int y = 128 + k * 12;
+        int y = 136 + k * 12;
         int d = ms->advisory_difficulty >= 1 && ms->advisory_difficulty <= 4 ? ms->advisory_difficulty : 0;
         const char *id = ms->name;
         while (*id && (*id < '0' || *id > '9')) id++;   // "MISSION  7A" -> "7A"
+        if (!*id) id = "OP";                            // ( an operation: "RECAPTURE OCALE" )
+        const char *verb = strncmp(ms->verb, "base_", 5) == 0 ? ms->verb + 5 : ms->verb;
         say(12, y, 1, "%d)", k + 1);
         say(28, y, 1, "%s", id);
-        say(56, y, 1, "%s", ms->verb);
+        say(56, y, 1, "%s", verb);
         say(152, y, 2, "%s", rating_name[d]);
         say(212, y, 1, "$%d", e->reward);
         if (e->push) say(244, y, 3, "PUSH");
+        else if (e->recaptures != NO_SCREEN) say(244, y, 3, "RETAKE");
+        else if (e->defends != NO_SCREEN && campaign_base_at(camp_map(), e->defends) &&
+                 campaign_base_at(camp_map(), e->defends)->state == BASE_THREATENED) say(244, y, 3, "DEFEND");
         say(282, y, 1, "s%d", e->theatre);
         if (k == sel) { setcolor(3); rectangle(8, (int16_t) (y - 2), 312, (int16_t) (y + 10)); }
     }
     if (hub_msg[0]) { hub_prompt("%s", hub_msg); hub_msg[0] = 0; }
-    else hub_prompt("1-%d brief   R recruit $%d   P roster   Esc quit", c->noffered, camp_rules->recruit_price);
+    else hub_prompt("1-%d brief  B build  R hire $%d  P roster  Esc quit", c->noffered, camp_rules->recruit_price);
 }
 
 // Returns the offer picked (0-based).
@@ -380,6 +551,7 @@ static int HubScreen(void)
         else if (k == 'p' || k == 'P') { RosterView(); hub_draw(sel); }
         else if (lost) continue;
         else if (k == 'r' || k == 'R') { Recruit(); hub_draw(sel); }
+        else if (k == 'b' || k == 'B') { BuildScreen(); setgraphmode(3); hub_draw(sel); }
         else if (k == 72 && sel > 0) { sel--; hub_draw(sel); }
         else if (k == 80 && sel < cur_campaign->noffered - 1) { sel++; hub_draw(sel); }
         else if (k == 13) pick = sel;
@@ -480,7 +652,11 @@ static void outfit_draw(const Outfit *o, int sel)
     cleardevice();
     settextstyle(2, 0, 4);
     int d = o->m->advisory_difficulty >= 1 && o->m->advisory_difficulty <= 4 ? o->m->advisory_difficulty : 0;
-    say(6, 2, 2, "%s : %s, %s", o->m->name, o->m->verb, rating_name[d]);
+    char title[96];
+    snprintf(title, sizeof title, "%s : %s, %s", o->m->name, o->m->verb, rating_name[d]);
+    if (text_measure(4, title) > 240)   // ( Phase 8: an operation's long name: drop the verb )
+        snprintf(title, sizeof title, "%s : %s", o->m->name, rating_name[d]);
+    say(6, 2, 2, "%s", title);
     outfit_funds();
     // the briefing, in a box as tall as it needs (it wraps itself, fact 16)
     int lines = text_line_count(4, 304, o->m->briefing);
@@ -489,8 +665,12 @@ static void outfit_draw(const Outfit *o, int sel)
     setcolor(3);
     rectangle(2, 12, 317, (int16_t) bottom);
     text_box(8, 15, 304, bottom - 16, &body, o->m->briefing);
-    say(6, bottom + 3, 2, "Screen %d.  Reward $%d%s", o->e->theatre, o->e->reward,
-        o->e->push && cur_campaign->state == CAMPAIGN_ONGOING ? ", and the front line moves." : ".");
+    if (o->e->recaptures != NO_SCREEN)
+        say(6, bottom + 3, 2, "Screen %d.  Retaking it costs $%d when you land.", o->e->theatre,
+            camp_rules->recapture_price);
+    else
+        say(6, bottom + 3, 2, "Screen %d.  Reward $%d%s", o->e->theatre, o->e->reward,
+            o->e->push && cur_campaign->state == CAMPAIGN_ONGOING ? ", and the front line moves." : ".");
     for (int r = 0; r < ROW_COUNT; r++) outfit_row(o, r, r == sel);
     outfit_help(o, sel);
 }
@@ -585,13 +765,16 @@ static bool OutfitScreen(const Mission *m, const PoolEntry *e, int16_t *pilnum)
     return true;
 }
 
-// Is every offered mission still one the rules and the missions know?
+// Is every offered mission still one the rules and the missions know, and
+// still offerable with the world as it is?
 static bool offers_valid(void)
 {
     if (cur_campaign->noffered < 1) return false;
-    for (int i = 0; i < cur_campaign->noffered; i++)
-        if (!rules_pool_entry(camp_rules, cur_campaign->offered[i]) || !camp_mission_ok(cur_campaign->offered[i]))
+    for (int i = 0; i < cur_campaign->noffered; i++) {
+        const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[i]);
+        if (!e || !camp_mission_ok(cur_campaign->offered[i]) || !rules_offerable(camp_rules, cur_campaign, e))
             return false;
+    }
     return true;
 }
 
@@ -606,7 +789,7 @@ bool CampaignCommand(int16_t *pilnum, struct pilottype *pil)
     }
     for (;;) {
         int k = HubScreen();
-        const Mission *m = mission_by_id(world_missions, cur_campaign->offered[k]);
+        const Mission *m = camp_mission(cur_campaign->offered[k]);
         const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[k]);
         if (m && e && OutfitScreen(m, e, pilnum)) { camp_pick = m; break; }
     }
@@ -647,6 +830,16 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
     if (st->front_to != st->front_from) say(16, y, 3, "The front line moves to screen %d.", st->front_to);
     else say(16, y, 1, "The front line stays at screen %d.", st->front_to);
     y += 11;
+    char name[40];
+    if (st->relieved != NO_SCREEN) {
+        say(16, y, 3, "%s is safe. The attack is broken.", rules_base_name(camp_rules, st->relieved, name, sizeof name));
+        y += 11;
+    }
+    if (st->recaptured != NO_SCREEN) {
+        say(16, y, 3, "%s is ours again, for $%d.", rules_base_name(camp_rules, st->recaptured, name, sizeof name),
+            st->recapture_cost);
+        y += 11;
+    }
     if (survivor && *survivor) { say(16, y, 2, "%s", survivor); y += 11; }
     y += 6;
     if (st->victory) {
@@ -659,6 +852,66 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
         say(16, y, 3, "CAMPAIGN LOST."); y += 11;
         say(16, y, 1, "No pilots left and no money to hire one."); y += 9;
         say(16, y, 1, "The General is updating his resume."); y += 11;
+    }
+    hub_prompt("Any key.");
+    readkey();
+}
+
+// After the ledger: what the enemy did while the chopper was being hosed down.
+static void EnemyTurnScreen(const EnemyTurn *t, int downed)
+{
+    const CampaignMap *m = camp_map();
+    char name[40];
+    setgraphmode(3);
+    cleardevice();
+    settextstyle(2, 0, 4);
+    setcolor(3);
+    rectangle(2, 2, 317, 197);
+    say(8, 6, 2, "THE ENEMY'S TURN");
+    int y = 24;
+    if (downed > 0) {
+        say(16, y, 1, "You shot down %d of its reinforcements.", downed);
+        y += 11;
+    }
+    for (int i = 0; i < t->nfallen; i++) {
+        say(16, y, 3, "%s has fallen. Nobody came.", rules_base_name(camp_rules, t->fallen[i], name, sizeof name));
+        y += 11;
+    }
+    for (int i = 0; i < t->nrepaired; i++) {
+        say(16, y, 1, "It rebuilt %s.", rules_building_name(rules_building(camp_rules, t->repaired[i]), name, sizeof name));
+        y += 11;
+    }
+    if (rules_has_radar(camp_rules, m)) {
+        say(16, y, 1, "Radar: its factories built %d, %d now massing.", t->reinforced, t->reinforcements);
+        y += 11;
+    } else {
+        say(16, y, 1, "Nobody has a radar on its factories.");
+        y += 11;
+    }
+    if (t->attacked) {
+        if (t->front_to != t->front_from) say(16, y, 3, "It counterattacked. The line falls back to screen %d.", t->front_to);
+        else say(16, y, 3, "It counterattacked, and was held at the line.");
+        y += 11;
+        if (t->threatened != NO_SCREEN) {
+            say(16, y, 3, "%s is under attack.", rules_base_name(camp_rules, t->threatened, name, sizeof name));
+            y += 9;
+            say(16, y, 1, "Defend it on the next sortie or lose it.");
+            y += 11;
+        }
+    } else if (t->nrepaired == 0 && t->nfallen == 0) {
+        say(16, y, 1, "Otherwise it sat tight.");
+        y += 11;
+    }
+    if (t->craters_to < t->craters_from) {
+        say(16, y, 1, "The ground settled: %d %s filled in.", t->craters_from - t->craters_to,
+            plural(t->craters_from - t->craters_to, "crater", "craters"));
+        y += 11;
+    }
+    if (t->defeat) {
+        y += 6;
+        say(16, y, 3, "CAMPAIGN LOST."); y += 11;
+        say(16, y, 1, "Every base is gone. The General is filling in"); y += 9;
+        say(16, y, 1, "a form about it, in triplicate."); y += 11;
     }
     hub_prompt("Any key.");
     readkey();
@@ -677,6 +930,8 @@ void CampaignSortieEnded(struct pilottype *pilot, int16_t pilnum_, bool alive, i
     cur_campaign->score = (int32_t) (s > INT32_MAX ? INT32_MAX : s < INT32_MIN ? INT32_MIN : s);
     if (!camp_flying) return;
     camp_flying = false;
+
+    int downed = CampaignWorldEnd();   // ( Phase 8: what the sortie did to the world )
 
     SortieReport rep;
     memset(&rep, 0, sizeof rep);
@@ -704,6 +959,8 @@ void CampaignSortieEnded(struct pilottype *pilot, int16_t pilnum_, bool alive, i
     }
     if (pilnum_ >= 1 && pilnum_ <= CAMPAIGN_PILOTS) pilot_to_campaign(&cur_campaign->pilots[pilnum_ - 1], pilot);
     bool defeat = campaign_check_defeat(cur_campaign, camp_rules);
+    EnemyTurn et = campaign_enemy_turn(cur_campaign, camp_rules, world_random);   // ( Phase 8 )
     if (cur_campaign->state != CAMPAIGN_LOST) campaign_draw_offers(cur_campaign, camp_rules, world_random);
     LedgerScreen(&st, survivor, defeat);
+    if (!defeat) EnemyTurnScreen(&et, downed);
 }
