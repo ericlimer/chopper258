@@ -1,0 +1,51 @@
+{
+  "id": 208,
+  "name": "CAVE MOUTH",
+  "verb": "destroy",
+  "advisory_difficulty": 3,
+  "offer_slot": 28,
+  "briefing": {
+    "text": "Eight miles east of Kettle the ground opens into a cave. The enemy has a missile site at the mouth of it. The cave runs under the salt and comes out on the far side of Cinder HQ, which the enemy does not know we know. Destroy the missile site. Fly into the notch with the pilot aboard and you will find out where it goes."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "mouth-sam"
+      },
+      "text": [
+        " The missile site at the Cave Mouth",
+        "is gone. The cave is open. It is",
+        "dark in there and it smells of",
+        "salt and old ideas."
+      ],
+      "score": 100,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "mouth-sam"
+      },
+      "text": [
+        " The missile site at the Cave Mouth",
+        "is still guarding the cave. The",
+        "cave is still very dark."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed at the Cave Mouth.",
+        "The cave has kept a lot of things.",
+        "Add one helicopter to the list."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

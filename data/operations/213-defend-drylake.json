@@ -1,0 +1,67 @@
+{
+  "id": 213,
+  "name": "DEFEND DRY LAKE",
+  "verb": "defend",
+  "advisory_difficulty": 2,
+  "offer_slot": 33,
+  "briefing": {
+    "text": "The halftrack from the Depot has stopped driving round its fence and started driving at Dry Lake Base, one mile east of it. Destroy the halftrack at the Depot and keep the Dry Lake hangar standing. If nobody stops it, Dry Lake falls when the enemy next moves."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "depot-track",
+        "placed_alive": "drylake-hangar"
+      },
+      "text": [
+        " The attack on Dry Lake Base is",
+        "broken. The halftrack is a ruin and",
+        "the base is making tea."
+      ],
+      "score": 75,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": [
+          "depot-track",
+          "drylake-hangar"
+        ]
+      },
+      "text": [
+        " Dry Lake Base is still standing,",
+        "but the halftrack is still coming.",
+        "It is slow. It is not stopping."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "placed_dead": "drylake-hangar"
+      },
+      "text": [
+        " Dry Lake Base was destroyed while",
+        "you were defending it. Somebody",
+        "will have to write that down."
+      ],
+      "score": 2,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false,
+        "placed_alive": "drylake-hangar"
+      },
+      "text": [
+        " You were killed defending",
+        "Dry Lake Base. It is still",
+        "standing. That will have to do."
+      ],
+      "score": 20,
+      "hate": -1
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "id": 202,
+  "name": "THE FORK",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 22,
+  "briefing": {
+    "text": "The road splits at the Fork, two miles east of Kettle. The upper road goes over the top. The lower road goes into the Gullet, a canyon that comes out at Dry Lake. The enemy has parked a flak gun at the Fork to discuss it. Destroy the gun. Keep low on the east side if you want to try the Gullet afterwards."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "fork-flak"
+      },
+      "text": [
+        " The flak gun at the Fork is gone.",
+        "Both roads are open. Neither of",
+        "them goes anywhere you would want",
+        "to live."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "fork-flak"
+      },
+      "text": [
+        " The gun at the Fork is still",
+        "there. So is the Fork. One of you",
+        "had to leave, and it was you."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed at the Fork. You",
+        "took the road less travelled. It",
+        "was less travelled for a reason."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

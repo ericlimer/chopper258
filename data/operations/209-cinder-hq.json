@@ -1,0 +1,51 @@
+{
+  "id": 209,
+  "name": "CINDER HQ",
+  "verb": "destroy",
+  "advisory_difficulty": 4,
+  "offer_slot": 29,
+  "briefing": {
+    "text": "Cinder HQ, nine miles east of Kettle, runs the enemy's war in the Hollows. It is a concrete block with a flak gun, a missile site and a coffee machine. Destroy the HQ and the Hollows are ours. The front door is defended. The back door is a cave. Choose."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "cinder-hq"
+      },
+      "text": [
+        " Cinder HQ is a pile of concrete.",
+        "The enemy in the Hollows has no",
+        "one to take orders from. They have",
+        "never been happier."
+      ],
+      "score": 250,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "cinder-hq"
+      },
+      "text": [
+        " Cinder HQ is still standing. The",
+        "enemy is still giving orders. Some",
+        "of them are about you."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed at Cinder HQ. They",
+        "have put your helicopter in the",
+        "lobby, as a warning to visitors."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

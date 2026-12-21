@@ -1,0 +1,51 @@
+{
+  "id": 203,
+  "name": "HIGH PASS",
+  "verb": "destroy",
+  "advisory_difficulty": 3,
+  "offer_slot": 23,
+  "briefing": {
+    "text": "Past the Fork the ground climbs to High Pass, three miles east of Kettle. There is a missile site on the pass. It is fast, it leads its target, and the wind up there pushes you towards it. Destroy the missile site. Approach low from the west shelf, where it cannot see you until it is too late, which is the plan."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "pass-sam"
+      },
+      "text": [
+        " The missile site on High Pass is",
+        "a hole. The pass is open. The wind",
+        "still blows west, and nobody can",
+        "do anything about that."
+      ],
+      "score": 120,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "pass-sam"
+      },
+      "text": [
+        " The missile site on High Pass is",
+        "still there and still pointing at",
+        "the sky. The sky has been warned."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed on High Pass. The",
+        "missile site recorded it as a",
+        "routine afternoon."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 {
   "map": "map1",
+  "title": "Ocale",
   "start": { "funds": 300, "bombs": 600, "missiles": 20, "megabombs": 20 },
   "victory_front_line": 15,
   "offers": 3,
@@ -39,6 +40,48 @@
     "min_front_line": 1
   },
   "build_prices": { "emplacement": 150, "repair": 100, "recapture": 200 },
+  "expansions": [
+    {
+      "map": "map2",
+      "title": "The Hollows",
+      "after_wins": 6,
+      "price": 300,
+      "front_line": 41,
+      "victory_front_line": 50,
+      "enemy": {
+        "repair_chance": 30, "repairs_per_turn": 1,
+        "reinforce_chance": 25, "max_reinforcements": 6, "raid_size": 3,
+        "attack_base": 3, "attack_per_reinforcement": 3, "attack_per_radar": 5, "attack_max": 60,
+        "min_front_line": 41
+      },
+      "buildings": [
+        { "slot": 1, "tag": "kettle-hangar",  "function": "base",    "name": "Kettle Base" },
+        { "slot": 2, "tag": "drylake-hangar", "function": "base",    "name": "Dry Lake Base" },
+        { "slot": 3, "tag": "hill-mast",      "function": "radar" },
+        { "slot": 4, "tag": "depot-dump",     "function": "factory" },
+        { "slot": 5, "tag": "fog-dump",       "function": "factory" },
+        { "slot": 6, "tag": "cinder-hq",      "function": "target",  "name": "Cinder HQ" },
+        { "slot": 7, "tag": "pass-sam",       "function": "target" }
+      ],
+      "pool": [
+      { "mission": 201, "theatre": 41, "push": true, "reward": 80 },
+      { "mission": 202, "theatre": 42, "push": true, "reward": 100 },
+      { "mission": 203, "theatre": 43, "push": true, "reward": 120, "needs": [7] },
+      { "mission": 204, "theatre": 44, "push": true, "reward": 100, "needs": [3] },
+      { "mission": 205, "theatre": 45, "push": true, "reward": 100, "needs": [4] },
+      { "mission": 206, "theatre": 46, "push": true, "reward": 90, "needs": [2] },
+      { "mission": 207, "theatre": 47, "push": true, "reward": 120, "needs": [5] },
+      { "mission": 208, "theatre": 48, "push": true, "reward": 120 },
+      { "mission": 209, "theatre": 49, "push": true, "reward": 250, "needs": [6] },
+      { "mission": 210, "theatre": 60, "push": false, "reward": 80 },
+      { "mission": 211, "theatre": 70, "push": false, "reward": 150 },
+      { "mission": 212, "theatre": 41, "push": false, "reward": 120, "defends": 40, "on_demand": true },
+      { "mission": 213, "theatre": 45, "push": false, "reward": 120, "defends": 46, "on_demand": true },
+      { "mission": 214, "theatre": 41, "push": false, "reward": 0,   "recaptures": 40 },
+      { "mission": 215, "theatre": 45, "push": false, "reward": 0,   "recaptures": 46 }
+      ]
+    }
+  ],
   "pool": [
     { "mission": 1,  "theatre": 5,  "push": true,  "reward": 100 },
     { "mission": 2,  "theatre": 3,  "push": false, "reward": 150, "needs": [1], "defends": 3 },

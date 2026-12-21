@@ -951,6 +951,8 @@ static uint16_t sim_rnd(uint16_t n)
     return n ? (uint16_t) (s_rng % n) : 0;
 }
 
+// A fresh campaign on `r`'s map alone (Phase 9: any map of the arc, its bases
+// and front line from the rules, as campaign_expand() would open it).
 static void sim_new(Campaign *c, const CampaignRules *r)
 {
     CampaignDefaults d;
@@ -960,15 +962,13 @@ static void sim_new(Campaign *c, const CampaignRules *r)
     d.rng_play = 2;
     d.map_id = r->map;
     d.front_line = 4;
-    d.nbases = 2;
-    d.base_screens[0] = 3;
-    d.base_screens[1] = 15;
     d.nbuildings = 12;
     d.funds = r->start_funds;
     d.bombs = r->start_stock[0];
     d.missiles = r->start_stock[1];
     d.megabombs = r->start_stock[2];
     campaign_new(c, &d, NULL);
+    rules_map_init(r, &c->maps[0]);
 }
 
 // Do the offers keep the rules? Every one in the pool, eligible, no repeats,
@@ -1047,13 +1047,15 @@ static bool sim_world_ok(const Campaign *c, const CampaignRules *r, int front_ma
     return true;
 }
 
-int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
+// Every check below, on one map of the arc played as if it were the whole war
+// (`r` is a copy marked last_map, so winning it wins).
+static int sim_map(const CampaignRules *r, bool (*mission_ok)(int), int *nchecks)
 {
     static Campaign c;
     char why[160];
     int failed = 0, checks = 0;
-    int ids[19];
-    for (int i = 0; i < 19; i++) ids[i] = i - 1;   // map1's screens, -1..17
+    const int *ids = r->screens;
+    const int nids = r->nscreens;
 
     // The pool names real missions, and the victory line is reachable.
     int furthest = -1000;
@@ -1078,7 +1080,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         campaign_draw_offers(&c, r, sim_rnd);
         if (!sim_offers_ok(&c, r, why, sizeof why)) { printf("\nFAIL perfect: %s\n", why); failed++; break; }
         int take = sim_pick(&c, r);
-        SortieReport s = { take, 0, 60, false, { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+        SortieReport s = { take, 0, 60, false, { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
         Settlement st = campaign_settle(&c, r, &s);
         if (st.front_to != st.front_from) printf(" %d", st.front_to);
         EnemyTurn et = campaign_enemy_turn(&c, r, sim_rnd);
@@ -1102,7 +1104,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             snprintf(c.pilots[0].status, sizeof c.pilots[0].status, "alive");
             alive = 0;
         }
-        SortieReport s = { c.offered[0], 2, -10, true, { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+        SortieReport s = { c.offered[0], 2, -10, true, { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
         Settlement st = campaign_settle(&c, r, &s);
         (void) st;
         campaign_enemy_turn(&c, r, sim_rnd);
@@ -1126,7 +1128,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             int hate = (int) sim_rnd(4) - 1;
             SortieReport s = { take, hate, (int) sim_rnd(200) - 40, sim_rnd(3) == 0,
                                { (int16_t) sim_rnd(150), (int16_t) sim_rnd(5), (int16_t) sim_rnd(5) },
-                               rules_screens_held(&c.maps[0], ids, 19) };
+                               rules_screens_held(&c.maps[0], ids, nids) };
             campaign_settle(&c, r, &s);
             if (c.funds < 0) { printf("FAIL random %d: funds went negative\n", k); broke = 1; break; }
             if (c.maps[0].front_line < front) { printf("FAIL random %d: the front line retreated in a sortie\n", k); broke = 1; break; }
@@ -1163,7 +1165,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             campaign_draw_offers(&c, r, sim_rnd);
             int roll = (int) sim_rnd(10);
             SortieReport s = { sim_pick(&c, r), roll < 7 ? 0 : roll < 9 ? 1 : 2, 40, roll == 9,
-                               { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+                               { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
             campaign_settle(&c, r, &s);
             campaign_enemy_turn(&c, r, sim_rnd);
         }
@@ -1190,7 +1192,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         }
         ok &= defend != 0;
         if (!defend) printf("FAIL retake: nothing on offer defends the threatened base on screen %d\n", base);
-        SortieReport ignore = { c.offered[c.noffered - 1], 2, 0, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport ignore = { c.offered[c.noffered - 1], 2, 0, false, { 0 }, rules_screens_held(m, ids, nids) };
         if (ignore.mission == defend) ignore.mission = c.offered[0];
         campaign_settle(&c, r, &ignore);
         EnemyTurn et = campaign_enemy_turn(&c, r, sim_rnd);
@@ -1210,7 +1212,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         int32_t funds = c.funds = 1000;
         m->craters[0] = (CampaignCrater) { (int16_t) base, CRATER_BLAST, 100, 150, 20 };
         m->ncraters = 1;
-        SortieReport win = { retake, 0, 80, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport win = { retake, 0, 80, false, { 0 }, rules_screens_held(m, ids, nids) };
         Settlement st = campaign_settle(&c, r, &win);
         bool back = st.recaptured == base && base_state(m, base) == BASE_INTACT &&
                     rules_standing(m, rules_base_slot(r, base)) && st.recapture_cost == r->recapture_price &&
@@ -1227,7 +1229,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         m->bases[0].state = BASE_THREATENED;
         m->reinforcements = 3;
         campaign_draw_offers(&c, r, sim_rnd);
-        SortieReport def = { sim_pick(&c, r), 0, 60, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport def = { sim_pick(&c, r), 0, 60, false, { 0 }, rules_screens_held(m, ids, nids) };
         st = campaign_settle(&c, r, &def);
         et = campaign_enemy_turn(&c, r, sim_rnd);
         ok = st.relieved == base && et.nfallen == 0 && base_state(m, base) != BASE_DESTROYED;
@@ -1257,7 +1259,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
                     m->building_damage[r->buildings[i].slot - 1] = 1;
             m->ncraters = r->craters.max_per_map;
             for (int k = 0; k < m->ncraters; k++)
-                m->craters[k] = (CampaignCrater) { (int16_t) (k % 17), (uint8_t) (1 + k % 3), (int16_t) (k * 7 % 300),
+                m->craters[k] = (CampaignCrater) { (int16_t) (nids ? ids[k % nids] : k % 17), (uint8_t) (1 + k % 3), (int16_t) (k * 7 % 300),
                                                    (int16_t) (120 + k % 60), (int16_t) (r->craters.min_radius + k % 20) };
             int craters0 = m->ncraters;
             lost_at = 0;
@@ -1303,6 +1305,107 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
                soaks, repairs, attacks, falls, never_lost == soaks ? 0 : min_lost, max_lost, mean, never_lost);
         failed += !ok;
         checks++;
+    }
+    *nchecks += checks;
+    return failed;
+}
+
+// The arc (Phase 9): one campaign from the first map to the last. A commander
+// who wins every sortie opens each map as soon as the rules allow and pays for
+// it; winning a map that isn't the last doesn't end the war, and the last one
+// does. Then a thousand steady commanders try the same.
+static int sim_arc(const CampaignRules *root, int *nchecks)
+{
+    static Campaign c;
+    int failed = 0;
+    EnemyTurn turns[CAMPAIGN_MAX_MAPS];
+    for (int steady = 0; steady < 2; steady++) {
+        int won_arc = 0, runs = steady ? 1000 : 1;
+        for (int k = 0; k < runs; k++) {
+            sim_new(&c, root);
+            int sorties = 0;
+            bool early = false, ended_early = false;
+            int opened_at[CAMPAIGN_MAX_MAPS] = { 0 }, map_won_at[CAMPAIGN_MAX_MAPS] = { 0 };
+            while (c.state == CAMPAIGN_ONGOING && sorties < 600) {
+                const CampaignRules *nx = rules_next_map(root, &c);
+                if (nx && c.won < nx->after_wins && campaign_can_expand(root, &c)) early = true;
+                if (nx && campaign_can_expand(root, &c) && c.funds >= nx->open_price) {
+                    int before = c.won;
+                    if (!campaign_expand(&c, root)) early = true;
+                    else opened_at[c.nmaps - 1] = before;
+                }
+                campaign_world_offers(&c, root, sim_rnd);
+                if (c.noffered < 1) break;
+                const CampaignRules *mr = NULL;
+                int take = c.offered[0];
+                for (int pass = 0; pass < 3 && !mr; pass++)   // threats anywhere, then retakes, then pushes
+                    for (int i = 0; i < c.noffered && !mr; i++) {
+                        const CampaignRules *r = rules_for_mission(root, c.offered[i]);
+                        int mi = campaign_map_index(&c, r);
+                        const PoolEntry *e = r ? rules_pool_entry(r, c.offered[i]) : NULL;
+                        if (!e || mi < 0) continue;
+                        bool hit = pass == 0 ? e->defends != NO_SCREEN && base_state(&c.maps[mi], e->defends) == BASE_THREATENED
+                                 : pass == 1 ? e->recaptures != NO_SCREEN : e->push;
+                        if (hit) { mr = r; take = e->mission; }
+                    }
+                if (!mr) mr = rules_for_mission(root, take);
+                int mi = campaign_map_index(&c, mr);
+                if (mi < 0) { printf("FAIL arc: mission %d is offered from a map that isn't open\n", take); failed++; break; }
+                c.current_map = mi;
+                int roll = steady ? (int) sim_rnd(10) : 0;
+                SortieReport s = { take, roll < 7 ? 0 : roll < 9 ? 1 : 2, 40, roll == 9, { 0 },
+                                   rules_screens_held(&c.maps[mi], mr->screens, mr->nscreens) };
+                Settlement st = campaign_settle(&c, mr, &s);
+                if (st.map_won && !map_won_at[mi]) map_won_at[mi] = sorties + 1;
+                if (c.state == CAMPAIGN_WON && !mr->last_map) ended_early = true;
+                campaign_world_turn(&c, root, sim_rnd, turns);
+                sorties++;
+            }
+            won_arc += c.state == CAMPAIGN_WON;
+            if (early || ended_early) {
+                printf("FAIL arc: %s\n", early ? "a map opened before enough missions were won"
+                                                : "winning a map that isn't the last won the war");
+                failed++;
+                break;
+            }
+            if (!steady) {
+                printf("arc commander:");
+                for (int m = 0; m < c.nmaps; m++) {
+                    const CampaignRules *mr = rules_map(root, c.maps[m].id);
+                    printf(" %s", mr && mr->title[0] ? mr->title : c.maps[m].id);
+                    if (m) printf(" opened at %d wins,", opened_at[m]);
+                    printf(map_won_at[m] ? " won at sortie %d;" : " not won;", map_won_at[m]);
+                }
+                printf(" %s after %d sorties, %d maps of %d\n", campaign_state_name(c.state), sorties, c.nmaps,
+                       root->nmaps);
+                if (c.state != CAMPAIGN_WON || c.nmaps != root->nmaps) {
+                    printf("FAIL a commander who wins every sortie didn't win the arc\n");
+                    failed++;
+                }
+            }
+        }
+        if (steady) {
+            printf("steady arc commanders: %d of 1000 won the war\n", won_arc);
+            if (won_arc < 700) { printf("FAIL the arc beats a commander who wins seven sorties in ten\n"); failed++; }
+        }
+        (*nchecks)++;
+    }
+    return failed;
+}
+
+int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
+{
+    int failed = 0, checks = 0;
+    for (int i = 0; i < r->nmaps; i++) {
+        static CampaignRules solo;
+        solo = *r->maps[i];
+        solo.last_map = true;
+        if (r->nmaps > 1) printf("== %s%s%s ==\n", solo.map, solo.title[0] ? ": " : "", solo.title);
+        failed += sim_map(&solo, mission_ok, &checks);
+    }
+    if (r->nmaps > 1) {
+        printf("== the arc ==\n");
+        failed += sim_arc(r, &checks);
     }
     printf("%s campaign sim (%d checks)\n", failed ? "FAIL" : "PASS", checks);
     return failed ? 1 : 0;

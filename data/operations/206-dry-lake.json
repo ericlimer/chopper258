@@ -1,0 +1,53 @@
+{
+  "id": 206,
+  "name": "DRY LAKE",
+  "verb": "supply",
+  "advisory_difficulty": 2,
+  "offer_slot": 26,
+  "briefing": {
+    "text": "There is a second base in the Hollows. Dry Lake Base, six miles east of Kettle, has a hangar, a pad, and nobody has flown in since the lake dried up. Fly to Dry Lake and land on the pad. They have asked for mail. We are sending you."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "screen": 46
+      },
+      "text": [
+        " You landed at Dry Lake Base. The",
+        "garrison cheered, then asked for",
+        "the mail. Dry Lake is open for",
+        "business, such as it is."
+      ],
+      "score": 90,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "not": {
+          "screen": 46
+        }
+      },
+      "text": [
+        " You did not reach Dry Lake. The",
+        "garrison is still waiting for its",
+        "mail. It is used to waiting."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed on the way to Dry",
+        "Lake. The mail did not get through",
+        "either."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

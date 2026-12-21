@@ -1,0 +1,67 @@
+{
+  "id": 212,
+  "name": "DEFEND KETTLE",
+  "verb": "defend",
+  "advisory_difficulty": 2,
+  "offer_slot": 32,
+  "briefing": {
+    "text": "A halftrack is rolling on Kettle Base from the Salt Flats, one mile east. It is slow, it is armed, and it has been told the hangar is empty. Get to the Salt Flats, destroy the halftrack, and keep the hangar standing. If nobody stops it, Kettle falls when the enemy next moves."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "flats-track",
+        "placed_alive": "kettle-hangar"
+      },
+      "text": [
+        " The attack on Kettle Base is",
+        "broken. The halftrack is a ruin and",
+        "the base is making tea."
+      ],
+      "score": 75,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": [
+          "flats-track",
+          "kettle-hangar"
+        ]
+      },
+      "text": [
+        " Kettle Base is still standing,",
+        "but the halftrack is still coming.",
+        "It is slow. It is not stopping."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "placed_dead": "kettle-hangar"
+      },
+      "text": [
+        " Kettle Base was destroyed while",
+        "you were defending it. Somebody",
+        "will have to write that down."
+      ],
+      "score": 2,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false,
+        "placed_alive": "kettle-hangar"
+      },
+      "text": [
+        " You were killed defending",
+        "Kettle Base. It is still",
+        "standing. That will have to do."
+      ],
+      "score": 20,
+      "hate": -1
+    }
+  ]
+}

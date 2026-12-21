@@ -1,0 +1,49 @@
+{
+  "id": 205,
+  "name": "THE DEPOT",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 25,
+  "briefing": {
+    "text": "Five miles east of Kettle the enemy keeps its fuel at the Depot, in a dump with a fence round it and a halftrack driving round the fence. Destroy the fuel dump. It is very flammable. That is the point of it. Do not hover over it when it goes."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "depot-dump"
+      },
+      "text": [
+        " The fuel dump at the Depot went up",
+        "like a fuel dump. The enemy will",
+        "be walking for a while."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "depot-dump"
+      },
+      "text": [
+        " The fuel dump at the Depot is",
+        "still full of fuel. The halftrack",
+        "is still driving round it."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed at the Depot. You",
+        "were told not to hover over it."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

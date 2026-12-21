@@ -1,0 +1,67 @@
+{
+  "id": 215,
+  "name": "RECAPTURE DRY LAKE",
+  "verb": "base_recapture",
+  "advisory_difficulty": 3,
+  "offer_slot": 35,
+  "briefing": {
+    "text": "Dry Lake Base has fallen. The halftrack from the Depot did it and went home for the night. Destroy it at the Depot, then land on the Dry Lake pad. Retaking a base is not free: the bill comes after you land."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "screen": 46,
+        "placed_dead": "depot-track"
+      },
+      "text": [
+        " Dry Lake Base is ours again. The",
+        "garrison has come back, and so has",
+        "the mail."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "screen": 46,
+        "placed_alive": "depot-track"
+      },
+      "text": [
+        " You landed at Dry Lake Base with",
+        "the halftrack still driving about.",
+        "A base needs fewer halftracks."
+      ],
+      "score": 10,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "not": {
+          "screen": 46
+        }
+      },
+      "text": [
+        " Dry Lake Base is still in enemy",
+        "hands. Landing somewhere else does",
+        "not count."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You died trying to take back",
+        "Dry Lake Base. A plaque will go",
+        "up, once somebody takes it back."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}
