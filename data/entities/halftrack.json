@@ -1,0 +1,33 @@
+{
+  "name": "halftrack",
+  "ai": "patrol",
+  "identity": {
+    "silhouette": "A long low hull on a dotted track, a stub turret on top. Wider than it is tall, and the only enemy with wheels.",
+    "movement": "Rolls back and forth along a level road, a pixel at a time, turning round at the end of the road or anything in its way. Shoots up at you as it goes.",
+    "sound": "A low two-note putter while it shoots, ending in a crack."
+  },
+  "death_text": "Halftrack destroyed.",
+  "sprite": [
+    "......33......",
+    ".....3333333..",
+    "...33333333...",
+    ".333333333333.",
+    "33333333333333",
+    "2.2.2.2.2.2.2.",
+    ".2.2.2.2.2.2.2"
+  ],
+  "tones": [
+    300,
+    250,
+    1100
+  ],
+  "params": {
+    "hp": 3,
+    "move_every": 3,
+    "roam": 70,
+    "fire_every": 70,
+    "range": 110,
+    "dead_zone": 8,
+    "lead": 140
+  }
+}

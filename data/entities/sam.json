@@ -1,0 +1,33 @@
+{
+  "name": "sam",
+  "ai": "emplacement",
+  "identity": {
+    "silhouette": "A single long rail cocked up to the right on a two-step mount. The only enemy that points one way.",
+    "movement": "Never moves. Fires a fast shot every second, out to half a screen either side, aimed well ahead of you. Close in and straight overhead it can't lower the rail far enough.",
+    "sound": "A rising whistle, four notes climbing, on every shot."
+  },
+  "death_text": "SAM site destroyed.",
+  "sprite": [
+    "..........3",
+    "........33.",
+    "......33...",
+    "....33.2...",
+    "..33..22...",
+    ".3...222...",
+    "..2222222..",
+    "22222222222"
+  ],
+  "tones": [
+    600,
+    900,
+    1300,
+    1800
+  ],
+  "params": {
+    "hp": 2,
+    "fire_every": 30,
+    "range": 160,
+    "dead_zone": 16,
+    "lead": 160
+  }
+}

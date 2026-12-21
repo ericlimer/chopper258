@@ -73,61 +73,85 @@ static bool check_legacy(const TerrainModel *t, const char *what,
     return true;
 }
 
+static void dump_screen(const TerrainModel *t, int s)
+{
+    uint64_t h = 1469598103934665603ull;
+    int lo = TERRAIN_H, hi = 0;
+    for (int x = 0; x < TERRAIN_W; x++) {
+        int g = terrain_height(t, s, x);
+        h = (h ^ (uint64_t) (g & 0xff)) * 1099511628211ull;
+        h = (h ^ (uint64_t) (g >> 8))   * 1099511628211ull;
+        if (g < lo) lo = g;
+        if (g > hi) hi = g;
+    }
+    printf("screen %3d ground %016llx y %d-%d land", s, (unsigned long long) h, lo, hi);
+
+    // Landing sites as runs of left-skid x positions.
+    int runs = 0;
+    for (int x = 0; x < TERRAIN_W; x++) {
+        if (!terrain_landable(t, s, x, TERRAIN_HELI_W)) continue;
+        int e = x;
+        while (e + 1 < TERRAIN_W && terrain_landable(t, s, e + 1, TERRAIN_HELI_W)) e++;
+        printf(" %d-%d@%d", x, e, terrain_height(t, s, x));
+        runs++;
+        x = e;
+    }
+    if (!runs) printf(" none");
+
+    int xs[TERRAIN_W / TERRAIN_SLOT_W];
+    int n = terrain_slots(t, s, xs, (int) (sizeof xs / sizeof xs[0]));
+    printf(" slots %d", n);
+    for (int i = 0; i < n; i++) printf("%s%d", i ? "," : " ", xs[i]);
+    printf("\n");
+}
+
+// Exit criterion: derived landability agrees with the authored pads -- each pad
+// has a landing site where the pilot ends up inside the pad. On landing the
+// chopper rests at y = ground-1 (GearDown) and man.y = y-2.
+static bool check_pad(const TerrainModel *t, int s)
+{
+    bool has_pad = false, agrees = false;
+    for (int x = 0; x < TERRAIN_W; x++) {
+        int g = terrain_height(t, s, x);
+        if (g >= TERRAIN_NO_GROUND) continue;
+        bool on = terrain_on_pad(t, s, x + 7, g - 3);
+        has_pad = has_pad || terrain_on_pad(t, s, x + 7, -1000) || on;
+        if (on && terrain_landable(t, s, x, TERRAIN_HELI_W)) agrees = true;
+    }
+    if (!has_pad) return true;
+    printf("check pad-landable screen %d %s\n", s, agrees ? "OK" : "FAIL");
+    return agrees;
+}
+
 int terrain_model_dump(const TerrainModel *t)
 {
     bool ok = true;
     int first = -2, last = 19;
+    const Map *m = terrain_map(t);
 
-    for (int s = first; s <= last; s++) {
-        uint64_t h = 1469598103934665603ull;
-        int lo = TERRAIN_H, hi = 0;
-        for (int x = 0; x < TERRAIN_W; x++) {
-            int g = terrain_height(t, s, x);
-            h = (h ^ (uint64_t) (g & 0xff)) * 1099511628211ull;
-            h = (h ^ (uint64_t) (g >> 8))   * 1099511628211ull;
-            if (g < lo) lo = g;
-            if (g > hi) hi = g;
-        }
-        printf("screen %3d ground %016llx y %d-%d land", s, (unsigned long long) h, lo, hi);
-
-        // Landing sites as runs of left-skid x positions.
-        int runs = 0;
-        for (int x = 0; x < TERRAIN_W; x++) {
-            if (!terrain_landable(t, s, x, TERRAIN_HELI_W)) continue;
-            int e = x;
-            while (e + 1 < TERRAIN_W && terrain_landable(t, s, e + 1, TERRAIN_HELI_W)) e++;
-            printf(" %d-%d@%d", x, e, terrain_height(t, s, x));
-            runs++;
-            x = e;
-        }
-        if (!runs) printf(" none");
-
-        int xs[TERRAIN_W / TERRAIN_SLOT_W];
-        int n = terrain_slots(t, s, xs, (int) (sizeof xs / sizeof xs[0]));
-        printf(" slots %d", n);
-        for (int i = 0; i < n; i++) printf("%s%d", i ? "," : " ", xs[i]);
-        printf("\n");
-    }
+    for (int s = first; s <= last; s++) dump_screen(t, s);
+    // Phase 9: the later maps' screens, in file order.
+    for (int i = 0; i < map_screen_count(m); i++)
+        if (map_owner(m, map_screen_id(m, i)) > 0) dump_screen(t, map_screen_id(m, i));
 
     // Exit criterion: the water mask splashes exactly where the old rules did.
     ok = check_legacy(t, "water-matches-legacy-splash", legacy_splash, terrain_is_water) && ok;
     ok = check_legacy(t, "pads-match-legacy-rearm", legacy_pad, terrain_on_pad) && ok;
 
-    // Exit criterion: derived landability agrees with the two authored pads --
-    // each pad has a landing site where the pilot ends up inside the pad. On
-    // landing the chopper rests at y = ground-1 (GearDown) and man.y = y-2.
-    for (int s = first; s <= last; s++) {
-        bool has_pad = false, agrees = false;
-        for (int x = 0; x < TERRAIN_W; x++) {
-            int g = terrain_height(t, s, x);
-            if (g >= TERRAIN_NO_GROUND) continue;
-            bool on = terrain_on_pad(t, s, x + 7, g - 3);
-            has_pad = has_pad || terrain_on_pad(t, s, x + 7, -1000) || on;
-            if (on && terrain_landable(t, s, x, TERRAIN_HELI_W)) agrees = true;
+    for (int s = first; s <= last; s++) ok = check_pad(t, s) && ok;
+    for (int i = 0; i < map_screen_count(m); i++) {
+        int s = map_screen_id(m, i);
+        if (map_owner(m, s) <= 0) continue;
+        ok = check_pad(t, s) && ok;
+        // Phase 9: a take-off spot sits the chopper on its pad's flat, on the
+        // ground (y = ground-2, as Ocale's 25,163 and NorthCape's 75,148 do).
+        int16_t tx, ty;
+        if (map_takeoff(m, s, &tx, &ty)) {
+            int g = terrain_height(t, s, tx);
+            bool good = terrain_on_pad(t, s, tx + 7, ty - 2) && terrain_landable(t, s, tx, TERRAIN_HELI_W) && ty == g - 2;
+            printf("check takeoff-on-pad screen %d %s\n", s, good ? "OK" : "FAIL");
+            ok = ok && good;
         }
-        if (!has_pad) continue;
-        printf("check pad-landable screen %d %s\n", s, agrees ? "OK" : "FAIL");
-        ok = ok && agrees;
     }
 
     // Exit criterion: every slope on screens 1-2 is rejected.

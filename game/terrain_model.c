@@ -110,6 +110,7 @@ void terrain_model_free(TerrainModel *t)
 }
 
 void terrain_set_front(TerrainModel *t, int front) { t->front = front; }
+const Map *terrain_map(const TerrainModel *t) { return t->map; }
 
 // ----------------------------------------------------------- queries ----
 static const TerrainScreen *find(const TerrainModel *t, int id)
