@@ -47,7 +47,17 @@ typedef struct {
 } TerrainOp;
 
 typedef struct {
+    int        y, to;            // leave the edge at or below y (y >= this) and you reach `to`
+    bool       on;
+} MapBranch;
+
+typedef struct {
     int        id, west, east;
+    int        owner;            // which merged map file (Phase 9)
+    MapBranch  east_below, west_below;
+    MapWarp   *warps;
+    int        nwarps;
+    MapWeather weather;
     TerrainOp *ops;
     int        nops;
     MapPolygon *water;       // splash zones (Phase 3)
@@ -58,11 +68,15 @@ typedef struct {
     int         nents;
 } MapScreen;
 
+#define MAP_MAX_FILES 16
+
 struct Map {
     MapScreen *screens;
     int        nscreens;
     int        nents;        // placements across every screen
-    uint64_t   file_hash;
+    uint64_t   file_hash;    // the first map file's bytes (what recordings check)
+    char      *names[MAP_MAX_FILES];   // each merged file's "name"
+    int        nnames;
 };
 
 // ------------------------------------------------------------- errors ----
@@ -212,6 +226,17 @@ static bool load_pads(Err *e, const Json *j, int node, int sid, MapScreen *s)
         p->left = (int16_t) v[0]; p->right = (int16_t) v[1];
         p->top = (int16_t) v[2];  p->bottom = (int16_t) v[3];
         p->has_top = has[2];      p->has_bottom = has[3];
+        int t = json_get(j, pad, "takeoff");   // Phase 9: optional
+        if (t >= 0) {
+            long xy[2];
+            if (json_kind(j, t) != JSON_ARRAY || json_len(j, t) != 2 ||
+                !json_long(j, json_at(j, t, 0), &xy[0]) || !in_range(xy[0], 0, 305) ||
+                !json_long(j, json_at(j, t, 1), &xy[1]) || !in_range(xy[1], 15, 190))
+                return fail(e, "screen %d pad %d: \"takeoff\" must be [x 0-305, y 15-190]", sid, k);
+            p->has_takeoff = true;
+            p->takeoff_x = (int16_t) xy[0];
+            p->takeoff_y = (int16_t) xy[1];
+        }
     }
     return true;
 }
@@ -242,7 +267,81 @@ static bool load_entities(Err *e, const Json *j, int node, int sid, MapScreen *s
             p->y = (int16_t) v;
             p->has_y = true;
         }
+        int t = json_get(j, ent, "tag");   // Phase 9: optional
+        if (t >= 0) {
+            p->tag = json_strdup(j, t);
+            if (!p->tag || !p->tag[0] || strlen(p->tag) > 23)
+                return fail(e, "screen %d entity %d: \"tag\" must be a name of 1 to 23 letters", sid, k);
+        }
         p->index = (*next)++;
+    }
+    return true;
+}
+
+// "east_below": {"y": 120, "to": 60} -- leave the edge with the pilot at or
+// below y (y grows downward) and you come out on `to` instead (Phase 9).
+static bool load_branch(Err *e, const Json *j, int node, int sid, const char *key, MapBranch *b)
+{
+    if (node < 0) return true;                    // optional
+    long y, to;
+    if (json_kind(j, node) != JSON_OBJECT || json_len(j, node) != 2 ||
+        !json_long(j, json_get(j, node, "y"), &y) || !json_long(j, json_get(j, node, "to"), &to))
+        return fail(e, "screen %d: \"%s\" must be {\"y\": row, \"to\": screen}", sid, key);
+    if (!in_range(y, 16, 199)) return fail(e, "screen %d: %s.y must be 16-199", sid, key);
+    if (!in_range(to, -100, 100) || to == sid) return fail(e, "screen %d: %s.to must be another screen", sid, key);
+    b->on = true;
+    b->y = (int) y;
+    b->to = (int) to;
+    return true;
+}
+
+// "warps": [ {"left","right","top","bottom", "to", "x", "y"}, ... ] (Phase 9)
+static bool load_warps(Err *e, const Json *j, int node, int sid, MapScreen *s)
+{
+    if (node < 0) return true;                    // optional
+    if (json_kind(j, node) != JSON_ARRAY || json_len(j, node) > 8)
+        return fail(e, "screen %d: \"warps\" must be a list of at most 8", sid);
+    s->nwarps = json_len(j, node);
+    s->warps = calloc((size_t) (s->nwarps ? s->nwarps : 1), sizeof *s->warps);
+    if (!s->warps) return fail(e, "out of memory");
+    static const char *const keys[7] = { "left", "right", "top", "bottom", "to", "x", "y" };
+    static const long lo[7] = { -1, 1, -1, 16, -100, 0, 15 }, hi[7] = { 319, 321, 199, 201, 100, 305, 190 };
+    for (int k = 0; k < s->nwarps; k++) {
+        int w = json_at(j, node, k);
+        if (json_kind(j, w) != JSON_OBJECT || json_len(j, w) != 7)
+            return fail(e, "screen %d warp %d: expected {left, right, top, bottom, to, x, y}", sid, k);
+        long v[7];
+        for (int i = 0; i < 7; i++)
+            if (!json_long(j, json_get(j, w, keys[i]), &v[i]) || !in_range(v[i], lo[i], hi[i]))
+                return fail(e, "screen %d warp %d: \"%s\" must be %ld-%ld", sid, k, keys[i], lo[i], hi[i]);
+        if (v[0] >= v[1] || v[2] >= v[3])
+            return fail(e, "screen %d warp %d: needs left < right and top < bottom", sid, k);
+        if (v[4] == sid) return fail(e, "screen %d warp %d: \"to\" must be another screen", sid, k);
+        s->warps[k] = (MapWarp) { (int16_t) v[0], (int16_t) v[1], (int16_t) v[2], (int16_t) v[3],
+                                  (int) v[4], (int16_t) v[5], (int16_t) v[6] };
+    }
+    return true;
+}
+
+// "weather": {"wind": n, "fog": bool, "dark": bool} -- each optional (Phase 9)
+static bool load_weather(Err *e, const Json *j, int node, int sid, MapScreen *s)
+{
+    if (node < 0) return true;                    // optional
+    if (json_kind(j, node) != JSON_OBJECT)
+        return fail(e, "screen %d: \"weather\" must be an object", sid);
+    for (int k = 0; k < json_len(j, node); k++) {
+        int kn = json_key_at(j, node, k), v = kn + 1;
+        long n;
+        if (json_eq(j, kn, "wind")) {
+            if (!json_long(j, v, &n) || !in_range(n, -100, 100))
+                return fail(e, "screen %d: weather.wind must be -100 to 100 (hundredths of a pixel a tick)", sid);
+            s->weather.wind = (int16_t) n;
+        } else if (json_eq(j, kn, "fog")) {
+            if (!json_bool(j, v, &s->weather.fog)) return fail(e, "screen %d: weather.fog must be true or false", sid);
+        } else if (json_eq(j, kn, "dark")) {
+            if (!json_bool(j, v, &s->weather.dark)) return fail(e, "screen %d: weather.dark must be true or false", sid);
+        } else
+            return fail(e, "screen %d: weather: unknown key (wind, fog, dark)", sid);
     }
     return true;
 }
@@ -258,10 +357,10 @@ static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s
         !get_int(e, j, node, "east", where, &east))
         return false;
 
-    // Screen ids are still world positions (map.h), so links can't reorder yet.
-    if (west != id - 1 || east != id + 1)
-        return fail(e, "screen %ld: west/east must be %ld/%ld until screens have a "
-                       "world position (Phase 9)", id, id - 1, id + 1);
+    // Phase 9: links are free; map_check_links() checks where they land once
+    // every map is loaded.
+    if (west == id || east == id)
+        return fail(e, "screen %ld: a screen can't be its own neighbour", id);
 
     int ops = json_get(j, node, "ops");
     if (json_kind(j, ops) != JSON_ARRAY)
@@ -275,7 +374,11 @@ static bool load_screen(Err *e, const Json *j, int node, int where, MapScreen *s
         if (!load_op(e, j, json_at(j, ops, k), s->id, k, &s->ops[k])) return false;
     return load_water(e, j, json_get(j, node, "water"), s->id, s) &&
            load_pads(e, j, json_get(j, node, "pads"), s->id, s) &&
-           load_entities(e, j, json_get(j, node, "entities"), s->id, s, nents);
+           load_entities(e, j, json_get(j, node, "entities"), s->id, s, nents) &&
+           load_branch(e, j, json_get(j, node, "east_below"), s->id, "east_below", &s->east_below) &&
+           load_branch(e, j, json_get(j, node, "west_below"), s->id, "west_below", &s->west_below) &&
+           load_warps(e, j, json_get(j, node, "warps"), s->id, s) &&
+           load_weather(e, j, json_get(j, node, "weather"), s->id, s);
 }
 
 static char *read_file(const char *path, size_t *len)
@@ -333,6 +436,13 @@ Map *map_load(const char *path, char *errbuf, size_t errlen)
                 ok = fail(&e, "screen id %d appears twice", m->screens[i].id);
     }
 
+    if (ok) {   // Phase 9: a world merges several maps, so each says which it is
+        int nm = json_get(j, 0, "name");
+        m->names[0] = nm >= 0 ? json_strdup(j, nm) : NULL;
+        if (!m->names[0] || !m->names[0][0] || strlen(m->names[0]) > 32)
+            ok = fail(&e, "expected a \"name\" of 1 to 32 letters");
+        m->nnames = 1;
+    }
     if (ok) m->file_hash = harness_fnv(harness_fnv_init(), src, len);
     json_free(j);
     free(src);
@@ -349,12 +459,95 @@ void map_free(Map *m)
         for (int w = 0; w < m->screens[i].nwater; w++) free(m->screens[i].water[w].pts);
         free(m->screens[i].water);
         free(m->screens[i].pads);
-        for (int k = 0; k < m->screens[i].nents; k++) free(m->screens[i].ents[k].kind);
+        for (int k = 0; k < m->screens[i].nents; k++) {
+            free(m->screens[i].ents[k].kind);
+            free(m->screens[i].ents[k].tag);
+        }
         free(m->screens[i].ents);
+        free(m->screens[i].warps);
     }
+    for (int k = 0; k < m->nnames; k++) free(m->names[k]);
     free(m->screens);
     free(m);
 }
+
+// ------------------------------------------------------------- worlds ----
+static const MapScreen *find(const Map *m, int id);
+
+static const MapEntity *find_tag(const Map *m, const char *tag, int *screen)
+{
+    for (int i = 0; m && tag && i < m->nscreens; i++)
+        for (int k = 0; k < m->screens[i].nents; k++)
+            if (m->screens[i].ents[k].tag && strcmp(m->screens[i].ents[k].tag, tag) == 0) {
+                if (screen) *screen = m->screens[i].id;
+                return &m->screens[i].ents[k];
+            }
+    return NULL;
+}
+
+bool map_merge(Map *world, Map *more, char *errbuf, size_t errlen)
+{
+    Err e = { more && more->names[0] ? more->names[0] : "map", errbuf, errlen };
+    if (world->nnames + more->nnames > MAP_MAX_FILES) return fail(&e, "a world holds at most %d maps", MAP_MAX_FILES);
+    for (int k = 0; k < world->nnames; k++)
+        if (strcmp(world->names[k], more->names[0]) == 0) return fail(&e, "a map called \"%s\" is already loaded", more->names[0]);
+    for (int i = 0; i < more->nscreens; i++) {
+        if (find(world, more->screens[i].id))
+            return fail(&e, "screen id %d is already a screen of another map (ids are unique across maps)",
+                        more->screens[i].id);
+        for (int k = 0; k < more->screens[i].nents; k++)
+            if (find_tag(world, more->screens[i].ents[k].tag, NULL))
+                return fail(&e, "entity tag \"%s\" is already used by another map", more->screens[i].ents[k].tag);
+    }
+    MapScreen *all = realloc(world->screens, (size_t) (world->nscreens + more->nscreens) * sizeof *all);
+    if (!all) return fail(&e, "out of memory");
+    world->screens = all;
+    int owner = world->nnames;
+    for (int k = 0; k < more->nnames; k++) world->names[world->nnames++] = more->names[k];
+    for (int i = 0; i < more->nscreens; i++) {
+        MapScreen s = more->screens[i];
+        s.owner += owner;
+        for (int k = 0; k < s.nents; k++) s.ents[k].index += world->nents;
+        world->screens[world->nscreens++] = s;
+    }
+    world->nents += more->nents;
+    free(more->screens);
+    free(more);
+    return true;
+}
+
+bool map_check_links(const Map *m, char *errbuf, size_t errlen)
+{
+    for (int i = 0; i < m->nscreens; i++) {
+        const MapScreen *s = &m->screens[i];
+        Err e = { m->names[s->owner], errbuf, errlen };
+        struct { const char *what; int to; bool open_ok; bool on; } l[4] = {
+            { "west", s->west, s->west == s->id - 1, true },
+            { "east", s->east, s->east == s->id + 1, true },
+            { "west_below.to", s->west_below.to, false, s->west_below.on },
+            { "east_below.to", s->east_below.to, false, s->east_below.on },
+        };
+        for (int k = 0; k < 4; k++) {
+            if (!l[k].on) continue;
+            const MapScreen *t = find(m, l[k].to);
+            if (t && t->owner == s->owner) continue;
+            if (!t && l[k].open_ok) continue;
+            return fail(&e, "screen %d: %s %d %s", s->id, l[k].what, l[k].to,
+                        t ? "is a screen of another map" : "isn't a screen of this map");
+        }
+        for (int w = 0; w < s->nwarps; w++) {
+            const MapScreen *t = find(m, s->warps[w].to);
+            if (!t || t->owner != s->owner)
+                return fail(&e, "screen %d warp %d: screen %d isn't a screen of this map", s->id, w, s->warps[w].to);
+        }
+    }
+    return true;
+}
+
+int map_count(const Map *m) { return m ? m->nnames : 0; }
+const char *map_name_at(const Map *m, int k) { return m && k >= 0 && k < m->nnames ? m->names[k] : NULL; }
+int map_owner(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->owner : -1; }
+const char *map_name_of(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? m->names[s->owner] : NULL; }
 
 uint64_t map_file_hash(const Map *m) { return m ? m->file_hash : 0; }
 
@@ -369,6 +562,60 @@ static const MapScreen *find(const Map *m, int id)
 
 int map_east(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->east : id + 1; }
 int map_west(const Map *m, int id) { const MapScreen *s = find(m, id); return s ? s->west : id - 1; }
+
+// ( From an open end the strip runs on over empty screens, as it always did,
+//   but never into the screens of a map the flight didn't set off on. )
+static int step_to(const Map *m, int id, int next, int home)
+{
+    if (find(m, id)) return next;
+    const MapScreen *t = find(m, next);
+    return t && t->owner != home ? id : next;
+}
+
+int map_east_at(const Map *m, int id, int y, int home)
+{
+    const MapScreen *s = find(m, id);
+    if (s && s->east_below.on && y >= s->east_below.y) return s->east_below.to;
+    return step_to(m, id, map_east(m, id), home);
+}
+
+int map_west_at(const Map *m, int id, int y, int home)
+{
+    const MapScreen *s = find(m, id);
+    if (s && s->west_below.on && y >= s->west_below.y) return s->west_below.to;
+    return step_to(m, id, map_west(m, id), home);
+}
+
+const MapWarp *map_warp_at(const Map *m, int id, double x, double y)
+{
+    const MapScreen *s = find(m, id);
+    for (int k = 0; s && k < s->nwarps; k++) {
+        const MapWarp *w = &s->warps[k];
+        if (x > w->left && x < w->right && y > w->top && y < w->bottom) return w;
+    }
+    return NULL;
+}
+
+MapWeather map_weather(const Map *m, int id)
+{
+    const MapScreen *s = find(m, id);
+    MapWeather none = { 0, false, false };
+    return s ? s->weather : none;
+}
+
+const MapEntity *map_entity_by_tag(const Map *m, const char *tag, int *screen) { return find_tag(m, tag, screen); }
+
+bool map_takeoff(const Map *m, int id, int16_t *x, int16_t *y)
+{
+    const MapScreen *s = find(m, id);
+    for (int k = 0; s && k < s->npads; k++)
+        if (s->pads[k].has_takeoff) {
+            *x = s->pads[k].takeoff_x;
+            *y = s->pads[k].takeoff_y;
+            return true;
+        }
+    return false;
+}
 
 int map_screen_count(const Map *m) { return m ? m->nscreens : 0; }
 int map_screen_id(const Map *m, int i) { return m->screens[i].id; }

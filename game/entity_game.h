@@ -22,17 +22,22 @@
 typedef void (*EntityAI)(Entity *e, const EntityDef *d);
 
 static void ai_emplacement(Entity *e, const EntityDef *d);
+static void ai_structure(Entity *e, const EntityDef *d);
+static void ai_patrol(Entity *e, const EntityDef *d);
 
 // ( The AI registry. A kind's "ai" names one of these. "legacy" marks the
 //   kinds the translated code drives; it has no function here. )
 static const struct { const char *name; EntityAI fn; } ai_registry[] = {
     { "legacy",      NULL },
     { "emplacement", ai_emplacement },
+    { "structure",   ai_structure },   // ( Phase 9: buildings that are data )
+    { "patrol",      ai_patrol },      // ( Phase 9: drives up and down the road )
 };
 
 static const EntityDefs *entity_defs;
 static EntityAI         *kind_ai;      // kind_ai[kind], NULL for legacy kinds
 static bool             *placed;       // placed[MapEntity.index]: spawned this mission?
+static bool             *placed_dead;  // ...and destroyed (Phase 9: "placed_dead", campaign buildings)
 
 static const EntityDef *KindDef(const Entity *e) { return entity_def(entity_defs, e->kind); }
 
@@ -48,7 +53,9 @@ bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen)
     kind_ai = calloc((size_t) d->n + 1, sizeof *kind_ai);
     free(placed);
     placed = calloc((size_t) map_entity_total(world_map) + 1, sizeof *placed);
-    if (!kind_ai || !placed) { snprintf(err, errlen, "out of memory"); return false; }
+    free(placed_dead);
+    placed_dead = calloc((size_t) map_entity_total(world_map) + 1, sizeof *placed_dead);
+    if (!kind_ai || !placed || !placed_dead) { snprintf(err, errlen, "out of memory"); return false; }
 
     for (int16_t k = 1; k <= d->n; k++) {
         const EntityDef *def = entity_def(d, k);
@@ -117,6 +124,8 @@ static void EntityText(const char *s)
 static void EntityDestroyed(Entity *e, const EntityDef *d)
 {
     e->alive = false;
+    if ((e->flags & EF_PLACED) && e->tag >= 0 && e->tag < map_entity_total(world_map))
+        placed_dead[e->tag] = true;   // ( Phase 9: missions and the campaign ask by tag )
     EntityDraw(e, d, true);
     if (d->death_text) EntityText(d->death_text);
     BlowUp (e->x + d->w / 2.0, e->y - d->h / 2.0, 12);
@@ -224,6 +233,24 @@ static void EntitiesBlast(double xx, double yy, int16_t ssize)
 static void EntitiesReset()
 {
     if (placed) memset(placed, 0, (size_t) map_entity_total(world_map) * sizeof *placed);
+    if (placed_dead) memset(placed_dead, 0, (size_t) map_entity_total(world_map) * sizeof *placed_dead);
+}
+
+// ( Phase 9: the placement tagged `tag` was destroyed this mission (or was
+//   already rubble at take-off, PlacedKnockOut). False for an unknown tag. )
+static bool PlacedDead(const char *tag)
+{
+    const MapEntity *pe = map_entity_by_tag(world_map, tag, NULL);
+    return pe && placed_dead && placed_dead[pe->index];
+}
+
+// ( Phase 9, campaign: a building the save says is destroyed never spawns. )
+static void PlacedKnockOut(const char *tag)
+{
+    const MapEntity *pe = map_entity_by_tag(world_map, tag, NULL);
+    if (!pe || !placed) return;
+    placed[pe->index] = true;
+    placed_dead[pe->index] = true;
 }
 
 // ---------------------------------------------------------------- AIs ----
@@ -256,4 +283,56 @@ static void ai_emplacement(Entity *e, const EntityDef *d)
     e->time = 0;
     Fire (cx, top - 2, cx + dx * entity_param(d, "lead", 100) / 100.0, man.y);
     e->voice = (int16_t) d->ntones;
+}
+
+// ( "structure" (Phase 9): a building that is data. It never moves and never
+//   shoots; bombs and blasts knock it down like anything else. If the kind sets
+//   `ping_every`, it plays its tones every that many ticks while you are on
+//   its screen: a radar mast's sweep, a generator's hum. That is how you hear
+//   one you can't see yet. )
+static void ai_structure(Entity *e, const EntityDef *d)
+{
+    long every = entity_param(d, "ping_every", 0);
+    if (e->voice > 0)
+    {
+        double dx = man.x - (e->x + d->w / 2.0);
+        if (sounds > 0) snd_request(SND_ENEMY, d->tones[d->ntones - e->voice], abs_f64(dx) + 100);
+        e->voice = e->voice - 1;
+    }
+    if (every <= 0) return;
+    if (e->time < 32000) e->time = e->time + 1;
+    if (e->time < every) return;
+    e->time = 0;
+    e->voice = (int16_t) d->ntones;
+}
+
+// ( "patrol" (Phase 9): a vehicle on the road. Every `move_every` ticks it
+//   rolls one pixel, but only onto ground that is there and level with where
+//   it stands, into air that is clear, and no more than `roam` pixels from
+//   where it was placed; otherwise it turns round. That keeps it from ever
+//   drawing over terrain it would carve when it moved on (fact 1). It shoots
+//   like an emplacement (`fire_every`, `range`, `dead_zone`, `lead`), on its own
+//   clock. It starts out heading east. )
+static void ai_patrol(Entity *e, const EntityDef *d)
+{
+    if (e->xv == 0) { e->xv = 1; e->fall = e->x; }   // ( first think: heading, home )
+    if (e->engine < 32000) e->engine = e->engine + 1;
+    if (e->engine >= entity_param(d, "move_every", 3))
+    {
+        e->engine = 0;
+        int lead = e->xv > 0 ? round_(e->x) + d->w : round_(e->x) - 1;
+        int base = round_(e->y);
+        bool ok = lead >= 0 && lead < 320 && abs_f64(e->x + e->xv - e->fall) <= entity_param(d, "roam", 60);
+        if (ok && getdotcolor(lead, base) == 0) ok = false;           // ( no road ahead )
+        for (int r = base - d->h; ok && r < base; r++)
+            if (getdotcolor(lead, r) != 0) ok = false;                 // ( something in the way )
+        if (!ok) e->xv = -e->xv;
+        else
+        {
+            EntityDraw(e, d, true);
+            e->x = e->x + e->xv;
+            EntityDraw(e, d, false);
+        }
+    }
+    ai_emplacement(e, d);   // ( the gun on top: e->time is its clock )
 }

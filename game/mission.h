@@ -51,6 +51,9 @@ typedef enum {
     C_RANK_IN,           // "rank_in": ["Private", ...]   outcomes only: the pilot's rank
     C_CRUISE_NEAR_CHOPPER, // "cruise_near_chopper": d   |cruise x - chopper x| < d (open)
     C_CRUISE_WORLD_X_LT, // "cruise_world_x_lt": n  cruise x measured from Ocale's screen < n
+    C_PLACED_DEAD,       // "placed_dead": "tag" | ["tag", ...]   Phase 9: those map placements
+                         //   (data/maps "entities" with a "tag") are destroyed, all of them
+    C_PLACED_ALIVE,      // "placed_alive": same; none of them is destroyed
     C_ANY,               // "any": [cond, ...]
     C_NOT,               // "not": cond
 } CondOp;
@@ -68,7 +71,7 @@ struct Cond {
     long      a[4];      // numeric arguments (rects, ranges, values)
     bool      flag;      // bool-valued atoms
     int       ent;       // ENT_REF_* for entity_dead / entity_alive; a[0] = heli number
-    char    **strs;      // rank_in
+    char    **strs;      // rank_in, placed_dead / placed_alive
     int       nstrs;
     long     *list;      // buildings_dead "of"
     int       nlist;

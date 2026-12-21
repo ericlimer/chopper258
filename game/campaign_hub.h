@@ -65,38 +65,106 @@ bool game_set_operations(const Missions *ops, char *err, size_t errlen)
     return true;
 }
 
-bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen)
+static int cmp_int(const void *a, const void *b) { return *(const int *) a - *(const int *) b; }
+
+// One map of the arc against the world (Phase 9: every map is checked, and a
+// later map's buildings get their screens from their tagged placements).
+static bool check_map_rules(CampaignRules *r, char *err, size_t errlen)
 {
-    if (r->nbuildings > MapBuildings) {
+    const char *mn = r->map;
+    bool loaded = false;
+    for (int k = 0; k < map_count(world_map); k++) loaded |= strcmp(map_name_at(world_map, k), mn) == 0;
+    if (!loaded) {
+        snprintf(err, errlen, "%s: no map called \"%s\" in data/maps/", mn, mn);
+        return false;
+    }
+    r->nscreens = 0;
+    for (int k = 0; k < map_screen_count(world_map) && r->nscreens < RULES_MAX_SCREENS; k++) {
+        int id = map_screen_id(world_map, k);
+        const char *owner = map_name_of(world_map, id);
+        if (owner && strcmp(owner, mn) == 0) r->screens[r->nscreens++] = id;
+    }
+    qsort(r->screens, (size_t) r->nscreens, sizeof r->screens[0], cmp_int);
+    #define ON_MAP(id) (map_name_of(world_map, (id)) && strcmp(map_name_of(world_map, (id)), mn) == 0)
+
+    if (r->map_index == 0 && r->nbuildings > MapBuildings) {
         snprintf(err, errlen, "buildings: the map has %d building slots, not %d", MapBuildings, r->nbuildings);
         return false;
     }
     for (int i = 0; i < r->nbuildings; i++) {
-        bool found = false;
-        for (int k = 0; k < map_screen_count(world_map) && !found; k++)
-            found = map_screen_id(world_map, k) == r->buildings[i].screen;
-        if (!found) {
-            snprintf(err, errlen, "buildings: slot %d's screen %d isn't a screen of the map", r->buildings[i].slot,
-                     r->buildings[i].screen);
+        BuildingDef *b = &r->buildings[i];
+        if (b->tag[0]) {   // ( Phase 9: a map placement is the building )
+            int sc = NO_SCREEN;
+            const MapEntity *pe = map_entity_by_tag(world_map, b->tag, &sc);
+            int16_t kind = pe ? entity_kind(entity_defs, pe->kind) : 0;
+            if (!pe || !ON_MAP(sc)) {
+                snprintf(err, errlen, "%s: building slot %d: no placement on %s is tagged \"%s\"", mn, b->slot, mn, b->tag);
+                return false;
+            }
+            if (kind < K_LEGACY_END) {
+                snprintf(err, errlen, "%s: building slot %d: \"%s\" is a %s; a building must be a data kind", mn,
+                         b->slot, b->tag, pe->kind);
+                return false;
+            }
+            b->screen = sc;
+        }
+        if (!ON_MAP(b->screen)) {
+            snprintf(err, errlen, "buildings: slot %d's screen %d isn't a screen of the map", b->slot, b->screen);
             return false;
         }
     }
+    if (!rules_check_bases(r, err, errlen)) return false;
     for (int i = 0; i < r->npool; i++) {
         const PoolEntry *e = &r->pool[i];
         if (!camp_mission_ok(e->mission)) {
             snprintf(err, errlen, "pool: mission %d doesn't exist in data/missions/ or data/operations/", e->mission);
             return false;
         }
-        bool found = false;
-        for (int k = 0; k < map_screen_count(world_map) && !found; k++)
-            found = map_screen_id(world_map, k) == e->theatre;
-        if (!found) {
+        if (!ON_MAP(e->theatre)) {
             snprintf(err, errlen, "pool: mission %d's theatre %d isn't a screen of the map", e->mission, e->theatre);
             return false;
         }
     }
+    if (r->map_index > 0) {
+        if (!ON_MAP(r->start_front_line)) {
+            snprintf(err, errlen, "%s: front_line %d isn't a screen of the map", mn, r->start_front_line);
+            return false;
+        }
+        bool base = false;
+        for (int i = 0; i < r->nbuildings; i++) base |= r->buildings[i].fn == BLD_BASE;
+        if (!base) {
+            snprintf(err, errlen, "%s: a map needs a base to take off from", mn);
+            return false;
+        }
+    }
+    #undef ON_MAP
+    return true;
+}
+
+bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen)
+{
+    for (int i = 0; i < r->nmaps; i++)
+        if (!check_map_rules(r->maps[i], err, errlen)) return false;
+    camp_root = r;
     camp_rules = r;
     return true;
+}
+
+// The rules of the campaign's map `mi`, made current: what COMMAND shows, what
+// a sortie flies over and settles against (Phase 9).
+static void camp_use_map(int mi)
+{
+    if (!cur_campaign || mi < 0 || mi >= cur_campaign->nmaps) return;
+    cur_campaign->current_map = mi;
+    const CampaignRules *mr = rules_map(camp_root, cur_campaign->maps[mi].id);
+    camp_rules = mr ? mr : camp_root;
+}
+
+// An offered mission's pool entry, on whichever map it belongs to.
+static const PoolEntry *camp_entry(int mission)
+{
+    const CampaignRules *mr = rules_for_mission(camp_root, mission);
+    return mr ? rules_pool_entry(mr, mission) : NULL;
 }
 
 int game_campaign_sim(const CampaignRules *r) { return campaign_sim(r, camp_mission_ok); }
@@ -109,13 +177,11 @@ static int16_t *camp_pile(int k)
 
 static CampaignMap *camp_map(void) { return &cur_campaign->maps[cur_campaign->current_map]; }
 
-// The map's screen ids, west to east.
+// The current map's screen ids, west to east.
 static int camp_screen_ids(int *ids, int max)
 {
     int n = 0;
-    for (int i = 0; i < map_screen_count(world_map) && n < max; i++) ids[n++] = map_screen_id(world_map, i);
-    for (int i = 1; i < n; i++)
-        for (int k = i; k > 0 && ids[k - 1] > ids[k]; k--) { int t = ids[k]; ids[k] = ids[k - 1]; ids[k - 1] = t; }
+    for (int i = 0; i < camp_rules->nscreens && n < max; i++) ids[n++] = camp_rules->screens[i];
     return n;
 }
 
@@ -269,7 +335,7 @@ static void hub_strip(int top, int h)
     // the offered missions, by theatre
     hub_wipe(3, top + h + 1, 316, top + h + 11);
     for (int k = 0; k < cur_campaign->noffered && cur_campaign->state != CAMPAIGN_LOST; k++) {
-        const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[k]);
+        const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[k]);   // ( this map's only )
         if (!e) continue;
         for (int i = 0; i < n; i++) {
             if (ids[i] != e->theatre) continue;
@@ -365,23 +431,63 @@ static void hub_world_line(int y)
 {
     const CampaignMap *m = camp_map();
     char name[40];
-    for (int b = 0; b < m->nbases; b++)
-        if (m->bases[b].state == BASE_THREATENED) {
-            say(8, y, 3, "%s is under attack. Defend it or lose it.",
-                rules_base_name(camp_rules, m->bases[b].screen, name, sizeof name));
-            return;
-        }
-    for (int b = 0; b < m->nbases; b++)
-        if (m->bases[b].state == BASE_DESTROYED) {
-            say(8, y, 3, "%s has fallen. A recapture is on offer.",
-                rules_base_name(camp_rules, m->bases[b].screen, name, sizeof name));
-            return;
+    // ( Phase 9: a threat or a loss on any open map, this one first )
+    for (int pass = 0; pass < 2; pass++)
+        for (int q = 0; q < cur_campaign->nmaps; q++) {
+            int mi = (cur_campaign->current_map + q) % cur_campaign->nmaps;
+            const CampaignMap *om = &cur_campaign->maps[mi];
+            const CampaignRules *mr = rules_map(camp_root, om->id);
+            if (!mr) continue;
+            for (int b = 0; b < om->nbases; b++)
+                if (om->bases[b].state == (pass == 0 ? BASE_THREATENED : BASE_DESTROYED)) {
+                    say(8, y, 3, pass == 0 ? "%s is under attack. Defend it or lose it."
+                                           : "%s has fallen. A recapture is on offer.",
+                        rules_base_name(mr, om->bases[b].screen, name, sizeof name));
+                    return;
+                }
         }
     if (rules_has_radar(camp_rules, m))
         say(8, y, 2, "Radar: %d enemy %s massing, %d%% chance they attack.", m->reinforcements,
             plural(m->reinforcements, "helicopter", "helicopters"), rules_attack_chance(camp_rules, m));
     else
         say(8, y, 2, "No radar of ours. The enemy's plans are anyone's guess.");
+}
+
+// Phase 9: one line on the next map of the arc: when it opens, and for what.
+static void hub_arc_line(int y)
+{
+    const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
+    if (!x) {
+        if (camp_root->nmaps > 1) say(8, y, 1, "Every map is open. Win %s to win the war.", camp_root->maps[camp_root->nmaps - 1]->title[0] ? camp_root->maps[camp_root->nmaps - 1]->title : "the last one");
+        return;
+    }
+    const char *t = x->title[0] ? x->title : x->map;
+    if (cur_campaign->won < x->after_wins)
+        say(8, y, 1, "Next: %s, after %d won (%d so far).", t, x->after_wins, (int) cur_campaign->won);
+    else
+        say(8, y, 3, "%s is open to us: X sends the war there, $%d.", t, x->open_price);
+}
+
+// X at COMMAND (Phase 9): open the next map of the arc.
+static void Expand(void)
+{
+    const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
+    if (!x) { snprintf(hub_msg, sizeof hub_msg, "There is no more map. The General checked."); return; }
+    if (!campaign_can_expand(camp_root, cur_campaign)) {
+        snprintf(hub_msg, sizeof hub_msg, "Win %d missions first. You have won %d.", x->after_wins, (int) cur_campaign->won);
+        return;
+    }
+    if (cur_campaign->funds < x->open_price) {
+        snprintf(hub_msg, sizeof hub_msg, "Opening %s costs $%d. You have $%d.", x->title[0] ? x->title : x->map,
+                 x->open_price, (int) cur_campaign->funds);
+        return;
+    }
+    campaign_expand(cur_campaign, camp_root);
+    camp_use_map(cur_campaign->current_map);
+    campaign_world_offers(cur_campaign, camp_root, world_random);
+    CampaignSaveRoster();   // ironman
+    snprintf(hub_msg, sizeof hub_msg, "The war moves to %s. The old map still needs holding.",
+             x->title[0] ? x->title : x->map);
 }
 
 // B at COMMAND: rebuild a friendly gun or radar, repair an emplacement, or put
@@ -485,19 +591,23 @@ static void hub_draw(int sel)
     snprintf(funds, sizeof funds, "$%d", (int) c->funds);
     say(312 - text_measure(4, funds), 4, 3, "%s", funds);
 
-    hub_strip(18, 40);
+    if (camp_root->nmaps > 1)   // ( Phase 9: which map of the arc this is )
+        say(8, 12, 1, "%d/%d %s", camp_rules->map_index + 1, camp_root->nmaps,
+            camp_rules->title[0] ? camp_rules->title : camp_rules->map);
+    hub_strip(22, 36);
 
     int held = camp_screens_held();
-    if (c->state == CAMPAIGN_WON || m->front_line >= camp_rules->victory_front_line)
-        say(8, 72, 1, "Front line: screen %d. The map is won.", m->front_line);
+    if (m->front_line >= camp_rules->victory_front_line)
+        say(8, 71, 1, "Front line: screen %d. The map is won.", m->front_line);
     else
-        say(8, 72, 1, "Front line: screen %d. Push it to %d to win the map.", m->front_line,
+        say(8, 71, 1, "Front line: screen %d. Push it to %d to win the map.", m->front_line,
             camp_rules->victory_front_line);
-    say(8, 82, 1, "Held: %d screens, paying $%d a sortie.", held, held * camp_rules->stipend_per_screen);
-    say(8, 92, 1, "Stock: %d bombs, %d missiles, %d mega bombs.", c->bombs, c->missiles, c->megabombs);
-    say(8, 102, 1, "Armor %d, capacity %d, engine %d.  %d %s alive.", c->upgrades[0], c->upgrades[1],
+    say(8, 80, 1, "Held: %d screens, paying $%d a sortie.", held, held * camp_rules->stipend_per_screen);
+    say(8, 89, 1, "Stock: %d bombs, %d missiles, %d mega bombs.", c->bombs, c->missiles, c->megabombs);
+    say(8, 98, 1, "Armor %d, capacity %d, engine %d.  %d %s alive.", c->upgrades[0], c->upgrades[1],
         c->upgrades[2], camp_alive_count(), plural(camp_alive_count(), "pilot", "pilots"));
-    hub_world_line(112);
+    hub_world_line(107);
+    hub_arc_line(116);
 
     if (c->state == CAMPAIGN_LOST) {
         bool bases_left = false;
@@ -509,13 +619,13 @@ static void hub_draw(int sel)
         hub_prompt("P roster   Esc quit");
         return;
     }
-    say(8, 124, 2, c->state == CAMPAIGN_WON ? "OFFERED (the map is won; the war isn't)"
+    say(8, 126, 2, c->state == CAMPAIGN_WON ? "OFFERED (the war is won; the missions aren't)"
                                              : "OFFERED (taking one forfeits the others)");
     for (int k = 0; k < c->noffered; k++) {
         const Mission *ms = camp_mission(c->offered[k]);
-        const PoolEntry *e = rules_pool_entry(camp_rules, c->offered[k]);
+        const PoolEntry *e = camp_entry(c->offered[k]);
         if (!ms || !e) continue;
-        int y = 136 + k * 12;
+        int y = 137 + k * 11;
         int d = ms->advisory_difficulty >= 1 && ms->advisory_difficulty <= 4 ? ms->advisory_difficulty : 0;
         const char *id = ms->name;
         while (*id && (*id < '0' || *id > '9')) id++;   // "MISSION  7A" -> "7A"
@@ -528,12 +638,18 @@ static void hub_draw(int sel)
         say(212, y, 1, "$%d", e->reward);
         if (e->push) say(244, y, 3, "PUSH");
         else if (e->recaptures != NO_SCREEN) say(244, y, 3, "RETAKE");
-        else if (e->defends != NO_SCREEN && campaign_base_at(camp_map(), e->defends) &&
-                 campaign_base_at(camp_map(), e->defends)->state == BASE_THREATENED) say(244, y, 3, "DEFEND");
+        else if (e->defends != NO_SCREEN) {
+            const CampaignRules *mr = rules_for_mission(camp_root, c->offered[k]);
+            int mi = campaign_map_index(c, mr);
+            CampaignBase *b = mi >= 0 ? campaign_base_at(&c->maps[mi], e->defends) : NULL;
+            if (b && b->state == BASE_THREATENED) say(244, y, 3, "DEFEND");
+        }
         say(282, y, 1, "s%d", e->theatre);
-        if (k == sel) { setcolor(3); rectangle(8, (int16_t) (y - 2), 312, (int16_t) (y + 10)); }
+        if (k == sel) { setcolor(3); rectangle(8, (int16_t) (y - 2), 312, (int16_t) (y + 9)); }
     }
     if (hub_msg[0]) { hub_prompt("%s", hub_msg); hub_msg[0] = 0; }
+    else if (campaign_can_expand(camp_root, c))
+        hub_prompt("1-%d brief  X expand  B build  R hire  P roster  Esc", c->noffered);
     else hub_prompt("1-%d brief  B build  R hire $%d  P roster  Esc quit", c->noffered, camp_rules->recruit_price);
 }
 
@@ -552,6 +668,7 @@ static int HubScreen(void)
         else if (lost) continue;
         else if (k == 'r' || k == 'R') { Recruit(); hub_draw(sel); }
         else if (k == 'b' || k == 'B') { BuildScreen(); setgraphmode(3); hub_draw(sel); }
+        else if (k == 'x' || k == 'X') { Expand(); sel = 0; hub_draw(sel); }
         else if (k == 72 && sel > 0) { sel--; hub_draw(sel); }
         else if (k == 80 && sel < cur_campaign->noffered - 1) { sel++; hub_draw(sel); }
         else if (k == 13) pick = sel;
@@ -771,8 +888,10 @@ static bool offers_valid(void)
 {
     if (cur_campaign->noffered < 1) return false;
     for (int i = 0; i < cur_campaign->noffered; i++) {
-        const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[i]);
-        if (!e || !camp_mission_ok(cur_campaign->offered[i]) || !rules_offerable(camp_rules, cur_campaign, e))
+        const CampaignRules *mr = rules_for_mission(camp_root, cur_campaign->offered[i]);
+        int mi = campaign_map_index(cur_campaign, mr);
+        const PoolEntry *e = mr ? rules_pool_entry(mr, cur_campaign->offered[i]) : NULL;
+        if (!e || mi < 0 || !camp_mission_ok(cur_campaign->offered[i]) || !rules_offerable_on(mr, cur_campaign, mi, e))
             return false;
     }
     return true;
@@ -783,15 +902,19 @@ static bool offers_valid(void)
 bool CampaignCommand(int16_t *pilnum, struct pilottype *pil)
 {
     if (!CampaignRosterBegin()) return false;
+    camp_use_map(cur_campaign->nmaps - 1);   // ( Phase 9: COMMAND looks at the newest map )
     if (cur_campaign->state != CAMPAIGN_LOST && !offers_valid()) {
-        campaign_draw_offers(cur_campaign, camp_rules, world_random);
+        campaign_world_offers(cur_campaign, camp_root, world_random);
         CampaignSaveRoster();
     }
     for (;;) {
         int k = HubScreen();
         const Mission *m = camp_mission(cur_campaign->offered[k]);
-        const PoolEntry *e = rules_pool_entry(camp_rules, cur_campaign->offered[k]);
+        const PoolEntry *e = camp_entry(cur_campaign->offered[k]);
+        // ( Phase 9: the sortie flies on the offer's map, and settles against its rules )
+        camp_use_map(campaign_map_index(cur_campaign, rules_for_mission(camp_root, cur_campaign->offered[k])));
         if (m && e && OutfitScreen(m, e, pilnum)) { camp_pick = m; break; }
+        camp_use_map(cur_campaign->nmaps - 1);
     }
 
     // ( what Roster() always did with the pilot it picked )
@@ -842,11 +965,23 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
     }
     if (survivor && *survivor) { say(16, y, 2, "%s", survivor); y += 11; }
     y += 6;
-    if (st->victory) {
+    if (st->victory && camp_root->nmaps == 1) {
         say(16, y, 3, "THE MAP IS WON."); y += 11;
         say(16, y, 1, "The enemy has been pushed all the way back to"); y += 9;
         say(16, y, 1, "NorthCape. The General has asked for a bigger map."); y += 9;
         say(16, y, 1, "Until it comes, the missions keep coming."); y += 11;
+    } else if (st->victory) {   // ( Phase 9: the last map of the arc )
+        say(16, y, 3, "THE WAR IS WON."); y += 11;
+        say(16, y, 1, "The enemy has run out of map. The General has"); y += 9;
+        say(16, y, 1, "run out of medals and is handing out his own."); y += 9;
+        say(16, y, 1, "Nobody has told the enemy. The missions keep coming."); y += 11;
+    } else if (st->map_won) {
+        const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
+        say(16, y, 3, "THE MAP IS WON."); y += 11;
+        say(16, y, 1, "The General has asked for a bigger map."); y += 9;
+        if (x) say(16, y, 1, "He has one: %s, after %d won.", x->title[0] ? x->title : x->map, x->after_wins);
+        else say(16, y, 1, "Somebody else is already fighting over it.");
+        y += 11;
     }
     if (defeat) {
         say(16, y, 3, "CAMPAIGN LOST."); y += 11;
@@ -858,30 +993,31 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
 }
 
 // After the ledger: what the enemy did while the chopper was being hosed down.
-static void EnemyTurnScreen(const EnemyTurn *t, int downed)
+// Phase 9: the map just flown in full; every other open map in a line or two.
+static int enemy_turn_lines(const EnemyTurn *t, const CampaignRules *mr, const CampaignMap *m, int y, bool brief)
 {
-    const CampaignMap *m = camp_map();
     char name[40];
-    setgraphmode(3);
-    cleardevice();
-    settextstyle(2, 0, 4);
-    setcolor(3);
-    rectangle(2, 2, 317, 197);
-    say(8, 6, 2, "THE ENEMY'S TURN");
-    int y = 24;
-    if (downed > 0) {
-        say(16, y, 1, "You shot down %d of its reinforcements.", downed);
+    for (int i = 0; i < t->nfallen; i++) {
+        say(16, y, 3, "%s has fallen. Nobody came.", rules_base_name(mr, t->fallen[i], name, sizeof name));
         y += 11;
     }
-    for (int i = 0; i < t->nfallen; i++) {
-        say(16, y, 3, "%s has fallen. Nobody came.", rules_base_name(camp_rules, t->fallen[i], name, sizeof name));
-        y += 11;
+    if (brief) {
+        if (t->attacked && t->front_to != t->front_from) { say(16, y, 3, "It pushed the line back to screen %d.", t->front_to); y += 11; }
+        if (t->threatened != NO_SCREEN) {
+            say(16, y, 3, "%s is under attack.", rules_base_name(mr, t->threatened, name, sizeof name));
+            y += 11;
+        }
+        if (!t->nfallen && !(t->attacked && t->front_to != t->front_from) && t->threatened == NO_SCREEN) {
+            say(16, y, 1, t->nrepaired ? "It rebuilt and kept to itself." : "Quiet.");
+            y += 11;
+        }
+        return y;
     }
     for (int i = 0; i < t->nrepaired; i++) {
-        say(16, y, 1, "It rebuilt %s.", rules_building_name(rules_building(camp_rules, t->repaired[i]), name, sizeof name));
+        say(16, y, 1, "It rebuilt %s.", rules_building_name(rules_building(mr, t->repaired[i]), name, sizeof name));
         y += 11;
     }
-    if (rules_has_radar(camp_rules, m)) {
+    if (rules_has_radar(mr, m)) {
         say(16, y, 1, "Radar: its factories built %d, %d now massing.", t->reinforced, t->reinforcements);
         y += 11;
     } else {
@@ -893,7 +1029,7 @@ static void EnemyTurnScreen(const EnemyTurn *t, int downed)
         else say(16, y, 3, "It counterattacked, and was held at the line.");
         y += 11;
         if (t->threatened != NO_SCREEN) {
-            say(16, y, 3, "%s is under attack.", rules_base_name(camp_rules, t->threatened, name, sizeof name));
+            say(16, y, 3, "%s is under attack.", rules_base_name(mr, t->threatened, name, sizeof name));
             y += 9;
             say(16, y, 1, "Defend it on the next sortie or lose it.");
             y += 11;
@@ -907,7 +1043,35 @@ static void EnemyTurnScreen(const EnemyTurn *t, int downed)
             plural(t->craters_from - t->craters_to, "crater", "craters"));
         y += 11;
     }
-    if (t->defeat) {
+    return y;
+}
+
+static void EnemyTurnScreen(const EnemyTurn *turns, int flown, int downed)
+{
+    setgraphmode(3);
+    cleardevice();
+    settextstyle(2, 0, 4);
+    setcolor(3);
+    rectangle(2, 2, 317, 197);
+    say(8, 6, 2, "THE ENEMY'S TURN");
+    int y = 24;
+    if (downed > 0) {
+        say(16, y, 1, "You shot down %d of its reinforcements.", downed);
+        y += 11;
+    }
+    bool defeat = false;
+    for (int q = 0; q < cur_campaign->nmaps; q++) {
+        int mi = (flown + q) % cur_campaign->nmaps;   // ( the map just flown first )
+        const CampaignRules *mr = rules_map(camp_root, cur_campaign->maps[mi].id);
+        if (!mr || y > 170) continue;
+        if (cur_campaign->nmaps > 1) {
+            say(8, y, 2, "%s", mr->title[0] ? mr->title : mr->map);
+            y += 10;
+        }
+        y = enemy_turn_lines(&turns[mi], mr, &cur_campaign->maps[mi], y, q > 0);
+        defeat |= turns[mi].defeat;
+    }
+    if (defeat) {
         y += 6;
         say(16, y, 3, "CAMPAIGN LOST."); y += 11;
         say(16, y, 1, "Every base is gone. The General is filling in"); y += 9;
@@ -959,8 +1123,11 @@ void CampaignSortieEnded(struct pilottype *pilot, int16_t pilnum_, bool alive, i
     }
     if (pilnum_ >= 1 && pilnum_ <= CAMPAIGN_PILOTS) pilot_to_campaign(&cur_campaign->pilots[pilnum_ - 1], pilot);
     bool defeat = campaign_check_defeat(cur_campaign, camp_rules);
-    EnemyTurn et = campaign_enemy_turn(cur_campaign, camp_rules, world_random);   // ( Phase 8 )
-    if (cur_campaign->state != CAMPAIGN_LOST) campaign_draw_offers(cur_campaign, camp_rules, world_random);
-    LedgerScreen(&st, survivor, defeat);
-    if (!defeat) EnemyTurnScreen(&et, downed);
+    int flown = cur_campaign->current_map;
+    static EnemyTurn et[CAMPAIGN_MAX_MAPS];
+    campaign_world_turn(cur_campaign, camp_root, world_random, et);   // ( Phase 8; Phase 9: every open map )
+    LedgerScreen(&st, survivor, defeat);   // ( still on the map flown: its names, its line )
+    if (cur_campaign->state != CAMPAIGN_LOST) campaign_world_offers(cur_campaign, camp_root, world_random);
+    if (!defeat) EnemyTurnScreen(et, flown, downed);
+    camp_use_map(cur_campaign->nmaps - 1);
 }

@@ -89,6 +89,12 @@ static bool atom_holds(const Cond *a, const MissionCtx *cx)
         return false;
     case C_CRUISE_NEAR_CHOPPER: return cruise->x < x + a->a[0] && cruise->x > x - a->a[0];
     case C_CRUISE_WORLD_X_LT:   return cruise->x < a->a[0] + (3 - onscreen) * 320;
+    case C_PLACED_DEAD:
+        for (int i = 0; i < a->nstrs; i++) if (!PlacedDead(a->strs[i])) return false;
+        return true;
+    case C_PLACED_ALIVE:
+        for (int i = 0; i < a->nstrs; i++) if (PlacedDead(a->strs[i])) return false;
+        return true;
     case C_ANY:
         for (int i = 0; i < a->nsub; i++) if (cond_holds(&a->sub[i], cx)) return true;
         return false;
@@ -244,6 +250,11 @@ static bool cond_check(const CondList *c, char *err, size_t errlen, int id)
         for (int k = 0; a->op == C_BUILDINGS_DEAD && k < a->nlist; k++)
             if (a->list[k] < 1 || a->list[k] > NumofBuildings) {
                 snprintf(err, errlen, "mission %d: building slot %ld doesn't exist (1-%d)", id, a->list[k], NumofBuildings);
+                return false;
+            }
+        for (int k = 0; (a->op == C_PLACED_DEAD || a->op == C_PLACED_ALIVE) && k < a->nstrs; k++)
+            if (!map_entity_by_tag(world_map, a->strs[k], NULL)) {
+                snprintf(err, errlen, "mission %d: no map placement is tagged \"%s\"", id, a->strs[k]);
                 return false;
             }
         for (int k = 0; k < a->nsub; k++) if (!cond_check(&a->sub[k], err, errlen, id)) return false;

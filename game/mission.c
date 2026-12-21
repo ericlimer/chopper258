@@ -139,6 +139,16 @@ static bool parse_atom(Ctx *c, const char *key, int v, Cond *a, int where, const
     if (!strcmp(key, "entity_alive")) { a->op = C_ENTITY_ALIVE; return parse_entity_ref(c, v, a, w); }
     if (!strcmp(key, "cruise_near_chopper")) { a->op = C_CRUISE_NEAR_CHOPPER; return get_long(c, v, &a->a[0], w); }
     if (!strcmp(key, "cruise_world_x_lt"))   { a->op = C_CRUISE_WORLD_X_LT;   return get_long(c, v, &a->a[0], w); }
+    if (!strcmp(key, "placed_dead") || !strcmp(key, "placed_alive")) {   // ( Phase 9 )
+        a->op = key[7] == 'd' ? C_PLACED_DEAD : C_PLACED_ALIVE;
+        bool list = json_kind(c->j, v) == JSON_ARRAY;
+        a->nstrs = list ? json_len(c->j, v) : 1;
+        if (a->nstrs < 1) return fail(c, "%s: an empty list", w);
+        a->strs = calloc((size_t) a->nstrs, sizeof *a->strs);
+        for (int i = 0; i < a->nstrs; i++)
+            if (!(a->strs[i] = get_str(c, list ? json_at(c->j, v, i) : v, w))) return false;
+        return true;
+    }
     if (!strcmp(key, "roll")) {
         a->op = C_ROLL;
         if (!(where & IN_SETUP)) return fail(c, "%s: \"roll\" is only meaningful in \"setup\"", w);

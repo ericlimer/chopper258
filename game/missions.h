@@ -436,7 +436,7 @@ static void MissionVerdict (struct pilottype *pilot, const Mission *m, int16_t o
                             MissionTextFn outtext)
 {
     // ( Phase 8: in a campaign, a base that was rubble at take-off doesn't void it )
-    if (((CampaignBaseStands(1)) && (onscreen < 9)) || ((CampaignBaseStands(10)) && (onscreen > 9))) 
+    if (CampaignBaseVerdict(onscreen)) // ( Phase 9: a later map asks after the base it left )
     {
         MissionResult r;
         mission_outcome (m, pilot->rank, timedif, &r, outtext);

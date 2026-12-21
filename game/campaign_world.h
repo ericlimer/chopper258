@@ -24,6 +24,18 @@
 static bool    world_down_at_takeoff[1 + NumofBuildings];   // already destroyed when it took off
 static bool    world_def_alive[CAMPAIGN_MAX_DEFENSES];      // emplacements, this sortie
 static bool    world_raid_out;                              // the raid has been spawned
+// Phase 9: a later map's buildings are tagged map placements (data kinds), not
+// map 1's slots; and a sortie there takes off from (and is replaced from) its
+// own base.
+static bool    world_later;                                 // this sortie flies a map after the first
+static int16_t world_home = 3;                              // the screen it took off from (Ocale on map 1)
+static const BuildingDef *world_home_base;                  // ...its base, on a later map
+
+static int16_t CampaignHomeScreen(void) { return world_home; }
+
+// A later map's building `d` stands: its placement hasn't been destroyed (nor
+// was it rubble at take-off, PlacedKnockOut).
+static bool world_tag_standing(const BuildingDef *d) { return !PlacedDead(d->tag); }
 
 // --- craters ---------------------------------------------------------------
 
@@ -51,8 +63,8 @@ static void world_load_crater(const CampaignCrater *h)
 
 static bool world_screen_known(int id)
 {
-    for (int i = 0; i < map_screen_count(world_map); i++) if (map_screen_id(world_map, i) == id) return true;
-    return false;
+    const char *owner = map_name_of(world_map, id);   // ( Phase 9: a screen of the map being flown )
+    return owner && strcmp(owner, camp_map()->id) == 0;
 }
 
 // --- emplacements ----------------------------------------------------------
@@ -150,8 +162,17 @@ static void CampaignWorldBegin(void)
 {
     memset(world_down_at_takeoff, 0, sizeof world_down_at_takeoff);
     world_raid_out = false;
+    world_later = false;
+    world_home = 3;
+    world_home_base = NULL;
     if (!camp_flying) return;
     CampaignMap *m = camp_map();
+    world_later = camp_rules->map_index > 0;
+    if (world_later) {   // ( Phase 9: the buildings are placements; the rubble never spawns )
+        for (int i = 0; i < camp_rules->nbuildings && i < m->nbuildings; i++)
+            if (!rules_standing(m, camp_rules->buildings[i].slot)) PlacedKnockOut(camp_rules->buildings[i].tag);
+    }
+    else
     for (int slot = 1; slot <= MapBuildings && slot <= m->nbuildings; slot++) {
         building[slot] = rules_standing(m, slot);
         world_down_at_takeoff[slot] = !building[slot];
@@ -160,6 +181,23 @@ static void CampaignWorldBegin(void)
     if (camp_rules->craters.persist)
         for (int k = 0; k < m->ncraters; k++)
             if (world_screen_known(m->craters[k].screen)) world_load_crater(&m->craters[k]);
+
+    // Phase 9: on a later map, take off from its first base still standing, at
+    // its pad's "takeoff" spot.
+    if (world_later) {
+        for (int b = 0; b < m->nbases; b++)
+            if (m->bases[b].state != BASE_DESTROYED && world_screen_known(m->bases[b].screen)) {
+                int16_t tx = 25, ty = 150;
+                onscreen = m->bases[b].screen;
+                map_takeoff(world_map, onscreen, &tx, &ty);
+                x = tx;
+                y = ty;
+                world_home = onscreen;
+                world_home_base = rules_building(camp_rules, rules_base_slot(camp_rules, onscreen));
+                break;
+            }
+        return;
+    }
 
     // Take off from a base that is still there. (The two take-off spots are the
     // original's: Ocale's pad, and NorthCape's for step 5.)
@@ -182,11 +220,21 @@ static bool CampaignBaseStands(int16_t slot)
     return building[slot] || (camp_flying && world_down_at_takeoff[slot]);
 }
 
+// MissionVerdict(): may the mission's own rules judge it, or is the base gone?
+// Map 1: the base nearest where the sortie ended, as the original asked.
+// Phase 9, a later map: the base the sortie took off from.
+static bool CampaignBaseVerdict(int16_t screen)
+{
+    if (camp_flying && world_later) return !world_home_base || world_tag_standing(world_home_base);
+    return ((CampaignBaseStands(1)) && (screen < 9)) || ((CampaignBaseStands(10)) && (screen > 9));
+}
+
 // Rearm(): does this pad's base still stand to rearm and repair you?
 static bool CampaignPadWorks(int16_t screen)
 {
     if (!camp_flying) return true;
     int slot = rules_base_slot(camp_rules, screen);
+    if (world_later) { const BuildingDef *d = rules_building(camp_rules, slot); return !d || world_tag_standing(d); }
     return slot < 1 || slot > NumofBuildings || building[slot];
 }
 
@@ -195,11 +243,21 @@ static bool CampaignPadWorks(int16_t screen)
 static int CampaignWorldEnd(void)
 {
     CampaignMap *m = camp_map();
+    if (world_later) {   // ( Phase 9: what was knocked down is what died, by tag )
+        for (int i = 0; i < camp_rules->nbuildings && i < m->nbuildings; i++)
+            if (!world_tag_standing(&camp_rules->buildings[i])) m->building_damage[i] = 1;
+        for (int b = 0; b < m->nbases; b++) {
+            const BuildingDef *d = rules_building(camp_rules, rules_base_slot(camp_rules, m->bases[b].screen));
+            if (d && !world_tag_standing(d)) m->bases[b].state = BASE_DESTROYED;
+        }
+    }
+    else {
     for (int slot = 1; slot <= MapBuildings && slot <= m->nbuildings; slot++)
         if (!building[slot]) m->building_damage[slot - 1] = 1;
     for (int b = 0; b < m->nbases; b++) {
         int slot = rules_base_slot(camp_rules, m->bases[b].screen);
         if (slot >= 1 && slot <= MapBuildings && !building[slot]) m->bases[b].state = BASE_DESTROYED;
+    }
     }
     for (int k = 0; k < m->ndefenses; k++) if (!world_def_alive[k]) m->defenses[k].destroyed = true;
 

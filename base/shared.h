@@ -35,7 +35,8 @@ extern FrameBuffer fb;
 // Unsynchronized, like fb. Off unless --fog.
 struct Fog
 {
-    bool    enabled;
+    bool    enabled;        // --fog: everywhere
+    bool    weather;        // Phase 9: this screen's weather says fog (map data)
     int16_t top;            // fog starts at this y; 200 = no fog on this screen
     int16_t ground[320];    // ground height per column (200 = none)
 };
