@@ -486,7 +486,7 @@ static void Expand(void)
     camp_use_map(cur_campaign->current_map);
     campaign_world_offers(cur_campaign, camp_root, world_random);
     CampaignSaveRoster();   // ironman
-    snprintf(hub_msg, sizeof hub_msg, "The war moves to %s. The old map still needs holding.",
+    snprintf(hub_msg, sizeof hub_msg, "The war moves to %s. Hold the old map too.",
              x->title[0] ? x->title : x->map);
 }
 

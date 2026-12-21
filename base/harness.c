@@ -27,6 +27,7 @@ static bool         s_debug       = false;
 static bool         s_dump_terrain = false;
 static bool         s_dump_terrain_model = false;
 static bool         s_entity_selftest = false;
+static bool         s_world_selftest = false;
 static bool         s_mission_selftest = false;
 static bool         s_campaign_selftest = false;
 static const char  *s_campaign_check = NULL;
@@ -448,6 +449,7 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--dump-terrain") == 0) s_dump_terrain = true;
         else if (strcmp(a, "--dump-terrain-model") == 0) s_dump_terrain_model = true;
         else if (strcmp(a, "--entity-selftest") == 0) s_entity_selftest = true;
+        else if (strcmp(a, "--world-selftest") == 0) s_world_selftest = true;
         else if (strcmp(a, "--mission-selftest") == 0) s_mission_selftest = true;
         else if (strcmp(a, "--campaign-selftest") == 0) s_campaign_selftest = true;
         else if (strcmp(a, "--campaign-check") == 0 && i + 1 < argc) s_campaign_check = argv[++i];
@@ -525,6 +527,7 @@ bool         harness_is_debug(void)    { return s_debug; }
 bool         harness_dump_terrain(void){ return s_dump_terrain; }
 bool         harness_dump_terrain_model(void){ return s_dump_terrain_model; }
 bool         harness_entity_selftest(void)   { return s_entity_selftest; }
+bool         harness_world_selftest(void)    { return s_world_selftest; }
 bool         harness_mission_selftest(void)  { return s_mission_selftest; }
 bool         harness_campaign_selftest(void) { return s_campaign_selftest; }
 const char  *harness_campaign_check(void)    { return s_campaign_check; }

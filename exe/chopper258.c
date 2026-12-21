@@ -60,6 +60,7 @@ void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
 int  entity_selftest(void);                      // game/entity_selftest.h
+int  world_selftest(void);                       // game/world_selftest.h
 int  campaign_check(const char *path);           // game/campaign_game.h
 static void derive_terrain(const Map *map);
 
@@ -167,6 +168,12 @@ int main(int argc, char **argv)
         font_init();
         derive_terrain(map);
         return entity_selftest();
+    }
+    if (harness_world_selftest())   // ( Phase 9: the later maps, same harness )
+    {
+        font_init();
+        derive_terrain(map);
+        return world_selftest();
     }
 
     // Mission checks: the data-driven missions against the code they replaced.

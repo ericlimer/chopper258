@@ -2488,4 +2488,5 @@ void* gamecode(void *arg)
 }
 
 #include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )
+#include "world_selftest.h"    // ( --world-selftest: later maps, Phase 9 )
 #include "mission_selftest.h"  // ( --mission-selftest: the missions against the code they replaced, Phase 5 )

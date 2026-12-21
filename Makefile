@@ -42,7 +42,7 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
 	 game/harness_state.h base/harness.h base/textbox.h base/font.h game/terrain_model.h \
-	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h base/sound_arbiter.h \
+	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h game/world_selftest.h base/sound_arbiter.h \
 	 game/mission.h game/mission_game.h game/mission_selftest.h tests/legacy/missions_legacy.h \
 	 game/campaign.h game/campaign_game.h game/vehicle.h game/campaign_rules.h game/campaign_hub.h \
 	 game/crater.h game/campaign_world.h
@@ -98,6 +98,7 @@ test: all
 	@BIN=./bin/chopper258 bash tests/sessions.sh
 	@BIN=./bin/chopper258 bash tests/terrain.sh
 	@BIN=./bin/chopper258 bash tests/entities.sh
+	@BIN=./bin/chopper258 bash tests/world.sh
 	@BIN=./bin/chopper258 bash tests/missions.sh
 	@BIN=./bin/chopper258 bash tests/campaign.sh
 	@BIN=./bin/chopper258 bash tests/pilots.sh
@@ -114,6 +115,7 @@ asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/sessions.sh
 	@BIN=$(ASAN_BIN) bash tests/terrain.sh
 	@BIN=$(ASAN_BIN) bash tests/entities.sh
+	@BIN=$(ASAN_BIN) bash tests/world.sh
 	@BIN=$(ASAN_BIN) bash tests/missions.sh
 	@BIN=$(ASAN_BIN) bash tests/campaign.sh
 	@BIN=$(ASAN_BIN) bash tests/pilots.sh

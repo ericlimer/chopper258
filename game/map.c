@@ -435,6 +435,15 @@ Map *map_load(const char *path, char *errbuf, size_t errlen)
             if (m->screens[k].id == m->screens[i].id)
                 ok = fail(&e, "screen id %d appears twice", m->screens[i].id);
     }
+    for (int i = 0; ok && i < m->nscreens; i++)   // Phase 9: a tag names one placement
+        for (int a = 0; ok && a < m->screens[i].nents; a++) {
+            const char *tg = m->screens[i].ents[a].tag;
+            for (int k = 0; ok && tg && k <= i; k++)
+                for (int b = 0; ok && b < (k == i ? a : m->screens[k].nents); b++)
+                    if (m->screens[k].ents[b].tag && strcmp(m->screens[k].ents[b].tag, tg) == 0)
+                        ok = fail(&e, "entity tag \"%s\" is used twice (screens %d and %d)", tg,
+                                  m->screens[k].id, m->screens[i].id);
+        }
 
     if (ok) {   // Phase 9: a world merges several maps, so each says which it is
         int nm = json_get(j, 0, "name");
