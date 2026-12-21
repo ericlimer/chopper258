@@ -32,6 +32,7 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --data DIR                      # read content from DIR instead of <exe>/../data
 ./bin/chopper258 --fog                           # play with the (presentation-only) fog layer on
 ./bin/chopper258 --entity-selftest               # entity system checks + digest (tests/entities.expected)
+./bin/chopper258 --world-selftest                # later maps: branch, warp, weather, tags, AIs (tests/world.expected)
 ./bin/chopper258 --mission-selftest              # every mission's data vs the deleted C (tests/missions.expected)
 ./bin/chopper258 --campaign-selftest             # 1000 randomised save round trips (tests/campaign.sh)
 ./bin/chopper258 --campaign-check FILE           # read a campaign save (any version), print it canonically
@@ -242,3 +243,30 @@ Things that are non-obvious and already bit us once:
     - **The crater knob is persistence only.** `"persist": false` leaves saved craters untouched
       (a save written with it on loads with it off and back), and in-mission craters still happen.
     (Phase 8 detail: issue #10.)
+22. **A world is several maps, and the goldens only ever see map 1.** Every `data/maps/*.json` is
+    merged at startup (`map_merge`), screen ids unique across the world (map 2 is 40-49, 60-61,
+    70). The goldens stay byte-identical because nothing they hash moved:
+    - **The map hash is `map1.json` alone, and the entity hash covers only the kinds map 1 can
+      meet** (legacy kinds + map 1's placements, `entity_defs_hash_of`). So map 2 and its six kinds
+      are edit-freely content. **Kind ids follow file order**: a new kind named before `flak` would
+      shift flak's id and move the entity selftest digest. That's why map 2's HQ is `hq`, not
+      `bunker`.
+    - **Links stay inside a map, and an open end never runs into another map** (`map_east_at`
+      takes the map the sortie set off on). Branches (`east_below`/`west_below`) choose by the
+      *pilot's* y (`man.y`) at the edge, like the screen change itself (fact 3).
+    - **Warps fire only with the pilot aboard** (`CheckWarp`, after `CheckScreen2`). On foot you
+      walk past the cave mouth, so ejecting can't strand you on a screen with no way home.
+    - **Wind is applied to `x` in `MoveHeli()` only while `landed < 2`**, in hundredths of a pixel:
+      zero on map 1, so the sim is unchanged there. Fog weather is presentation-only like `--fog`.
+    - **A later map's buildings are tagged placements, not `building[]` slots.** The 12 C slots are
+      map 1's drawn buildings; map 2's hangars and dumps are `structure` entities named by `tag`.
+      `CampaignWorldBegin` knocks out (`PlacedKnockOut`) the ones the save says are down, and
+      `CampaignWorldEnd` reads deaths back by tag. Missions use `placed_dead`/`placed_alive`.
+    - **The arc: offers come from the newest map; old maps only send defences/recaptures.** Opening
+      a map (X at COMMAND) needs `after_wins` total wins and its price. Winning a map that isn't the
+      last keeps the campaign going; the war is won on the last map. The save format didn't change
+      (version 3 already held `maps[]` and `current_map`).
+    - **`--campaign-sim` plays each map alone (a copy marked last), then the whole arc.** Each later
+      map needs its own `enemy.min_front_line` past its first base, or the soak pushes its front
+      off the map's west end (it did: 41 -> 39 before map 2 got one).
+    (Phase 9 detail: issue #11.)
