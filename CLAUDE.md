@@ -47,6 +47,9 @@ make promote [S=last NAME=mission12]             # session -> golden, if it repl
 
 In-mission keys now: **Esc** = pause (Resume / Abort Sortie); **Abort** ends the sortie as
 a full loss through `MissionResults`. Quitting the whole game is still Esc/Q at the roster.
+**X** turns the speaker on/off (audio only: a mute flag in `base/turbo.c`'s `sound()`, the sim
+and `sounds` never see it). **F11** / **Alt+Enter** toggle fullscreen on the main thread
+(`base/input.c`) and are never queued, so no recording can see them. Neither is persisted.
 
 ## Learnings & gotchas
 
