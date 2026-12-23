@@ -110,7 +110,7 @@ void render_init(int renderscale)
     assert(rc == 0);
 
     window = SDL_CreateWindow("chopper3", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-            320 * renderscale, 200 * renderscale, 0);
+            320 * renderscale, 200 * renderscale, SDL_WINDOW_RESIZABLE);
     assert(window);
 
     SDL_CaptureMouse(SDL_TRUE);
@@ -118,6 +118,10 @@ void render_init(int renderscale)
 
     renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     assert(renderer);
+
+    // Any window size shows the whole 320x200 screen, scaled and letterboxed
+    // (issue #26). Pixels stay square: no 4:3 stretch.
+    SDL_RenderSetLogicalSize(renderer, 320, 200);
 
     texture = SDL_CreateTexture(
             renderer,
@@ -186,8 +190,18 @@ void render()
 
     SDL_UnlockTexture(texture);
 
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);   // ( the letterbox bars )
+    SDL_RenderClear(renderer);
     SDL_RenderCopy(renderer, texture, NULL, NULL);
     SDL_RenderPresent(renderer);
 
     elapsed += (tock - tick);
+}
+
+// F11 / Alt+Enter (issue #26): main thread only, the game never sees the key.
+// Not persisted; every launch starts windowed.
+void render_toggle_fullscreen()
+{
+    bool full = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
+    SDL_SetWindowFullscreen(window, full ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
 }

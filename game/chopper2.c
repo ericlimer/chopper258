@@ -669,8 +669,10 @@ void Speeds()
 {
 }
 
+// ( X: the speaker's on/off switch. Audio only -- `sounds` and the sim never see it )
 void CheckSound()
 {
+    sound_toggle_mute();
 }
 
 void Input()

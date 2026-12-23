@@ -77,6 +77,7 @@ _Bool odd(int16_t c);
 void randomize(void);
 uint16_t random_int(uint16_t range);
 void initgraph(int16_t gd, int16_t gm, const char *drv);
+void sound_toggle_mute(void);
 void nosound(void);
 void sound(uint16_t hz);
 int32_t round_(double x);

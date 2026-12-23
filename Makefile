@@ -23,7 +23,7 @@ bin/%.c.o: %.c Makefile
 bin/base/font.c.o: base/font.c base/font.h base/fontdata.h base/shared.h
 bin/base/render.c.o: base/render.c include/base/render_proto.h base/render.h base/shared.h base/sdl.h 
 bin/base/sound.c.o: base/sound.c include/base/sound_proto.h base/sound.h base/sdl.h base/shared.h base/regressor.h
-bin/base/input.c.o: base/input.c include/base/input_proto.h base/input.h base/sdl.h base/shared.h
+bin/base/input.c.o: base/input.c include/base/input_proto.h base/input.h base/sdl.h base/shared.h base/render.h
 bin/base/turbo.c.o: base/turbo.c include/base/turbo_proto.h base/shared.h base/turbo.h base/font.h base/harness.h
 bin/base/harness.c.o: base/harness.c base/harness.h base/shared.h
 bin/base/textbox.c.o: base/textbox.c base/textbox.h base/turbo.h base/font.h

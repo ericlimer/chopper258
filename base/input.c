@@ -17,6 +17,7 @@
 
 #include "base/sdl.h"
 #include "base/shared.h"
+#include "base/render.h"
 
 #include <assert.h>
 #include <pthread.h>
@@ -198,6 +199,15 @@ static void process_key_event(const SDL_Event *e)
 {
     int scancode = e->key.keysym.scancode;
 
+    // Window keys (issue #26): handled here and never queued, so the game and
+    // its recordings can't see them. Alt+Enter must not also be an Enter.
+    if (e->type == SDL_KEYDOWN && is_window_key(e))
+    {
+        if (!e->key.repeat)
+            render_toggle_fullscreen();
+        return;
+    }
+
     if (e->type == SDL_KEYDOWN)
     {
         if (keymap[scancode] == 0)
@@ -211,6 +221,16 @@ static void process_key_event(const SDL_Event *e)
     {
         keymap[scancode] = 0;
     }
+}
+
+// F11, or Alt+Enter: toggle fullscreen.
+static bool is_window_key(const SDL_Event *e)
+{
+    SDL_Scancode sc = e->key.keysym.scancode;
+    if (sc == SDL_SCANCODE_F11)
+        return true;
+    return (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) &&
+           (e->key.keysym.mod & KMOD_ALT);
 }
 
 // Called by the input function after all key up/dows have been processed,
