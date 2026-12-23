@@ -37,7 +37,7 @@ The default scale factor is 3x. To run with a different scale factor:
     $ ./bin/chopper258 2
 
 The window can be resized; the picture scales to fit, with black bars, and pixels
-stay square. F11 (or Alt+Enter) toggles fullscreen.
+stay square (whole-number scales only). F11 (or Alt+Enter) toggles fullscreen.
 
 To get started:
 

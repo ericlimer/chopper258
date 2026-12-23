@@ -210,7 +210,9 @@ static void process_key_event(const SDL_Event *e)
 
     if (e->type == SDL_KEYDOWN)
     {
-        if (keymap[scancode] == 0)
+        // SDL's own repeats are ignored: held keys repeat through keyscan().
+        // (Matters after Alt+Enter: Enter still held, Alt let go.)
+        if (keymap[scancode] == 0 && !e->key.repeat)
         {
             // immediate keypress this frame
             keymap[scancode] = frames;

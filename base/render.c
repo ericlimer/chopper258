@@ -120,8 +120,10 @@ void render_init(int renderscale)
     assert(renderer);
 
     // Any window size shows the whole 320x200 screen, scaled and letterboxed
-    // (issue #26). Pixels stay square: no 4:3 stretch.
+    // (issue #26). Pixels stay square, no 4:3 stretch, and whole-number scales
+    // only, so every CGA pixel is the same size and dither fills don't band.
     SDL_RenderSetLogicalSize(renderer, 320, 200);
+    SDL_RenderSetIntegerScale(renderer, SDL_TRUE);
 
     texture = SDL_CreateTexture(
             renderer,
