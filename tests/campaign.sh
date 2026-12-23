@@ -167,6 +167,21 @@ play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-z
 cmp -s "$tmp/kept" "$saves/campaign1.json.v0" || fail "the kept copy was overwritten"
 ok
 
+# 6b. An old pilots.txt (no saves yet) becomes campaign 1 as it was written:
+#     the loader used to atoi() "24.30" down to 24, and to drop the character
+#     after every %XX escape ("F1+%3D+Make" came back "F1 =Make") (issue #24).
+fresh
+printf '%s\n' 'Old+Hand 12 900 51.75 alive Captain' 'Gef 3 312 24.30 dead 2nd+Liut.' \
+    'Mr+%3D+Pilot 2 40 0.50 dead Private' >"$tmp/pilots.txt"
+play --no-session --feed "$tmp/quit.feed" || fail "importing pilots.txt exited non-zero"
+rm -f "$tmp/pilots.txt"
+pilot "$saves/campaign1.json" "Gef" | grep -q '"rank": "2nd Liut.", .*"dmg": 24.3 ' \
+    || fail "pilots.txt's 24.30 damage didn't import as 24.3"
+pilot "$saves/campaign1.json" "Old Hand" | grep -q '"dmg": 51.75 ' || fail "pilots.txt's 51.75 damage didn't import"
+pilot "$saves/campaign1.json" "Mr = Pilot" | grep -q '"dmg": 0.5 ' \
+    || fail "pilots.txt's \"Mr+%3D+Pilot\" or its 0.50 damage didn't import"
+ok
+
 # 7. The rules, on paper; and bad rules refused.
 "$BIN" --no-session --campaign-sim >"$tmp/log" 2>&1 || fail "the campaign sim"
 cp "$tmp/log" "$tmp/sim.log"
