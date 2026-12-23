@@ -280,4 +280,18 @@ grep -q '^soak: 100 runs:' "$tmp/sim.log" || fail "the soak didn't run"
 grep -q '^steady commanders:' "$tmp/sim.log" || fail "the steady commanders didn't run"
 ok
 
+# 13. Esc on the screens after a sortie is Space, not quit (#23). The same
+#     aborted sortie as 4, with Esc at the results, the General and the stats:
+#     the sortie is still counted and the Rookie still dead. (Esc used to
+#     halt() there, before anything was saved, so he came back alive.)
+fresh
+cp "$fx/zero-craters.json" "$saves/campaign1.json"
+# shellcheck disable=SC2046
+mkfeed "$tmp/esc.feed" 115 13 49 108 27 80 13 27 27 27 $(for i in $(seq 20); do printf '32 '; done)
+play --no-session --feed "$tmp/esc.feed" || fail "Esc after the sortie: normal play exited non-zero"
+grep -q '"sorties": 1, "survived": 0' "$saves/campaign1.json" || fail "Esc after the sortie: it wasn't counted"
+pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "missions": 2,' \
+    || fail "Esc after the sortie: the Rookie came back alive"
+ok
+
 echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"
