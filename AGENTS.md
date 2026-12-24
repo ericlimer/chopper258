@@ -177,6 +177,9 @@ game/               the translated game (headers are #included into chopper2.c, 
   campaign_hub.h    COMMAND, the briefing's outfitting, recruits, the ledger, stockpile draws in flight
   campaign_world.h  the living world in flight: saved damage, craters, player guns, raids, bases
   crater.h          compact crater kinds and their bounding rectangles
+  campaign_endless.h  the endless war: install/uninstall a frozen theatre, X deeper at COMMAND
+  procgen.c/.h      theatre generator: map ops + expansion rules + operations from (seed, depth)
+  procgen_selftest.h  --procgen-selftest: 1000 seeds playable, a war four theatres deep
   vehicle.c/.h      the vehicle definition: flight constants + upgrades. Never sees a pilot (I-1)
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
@@ -185,7 +188,8 @@ data/               JSON content (see data/README.md): maps/*.json (map1 = the o
                     map2 = the Hollows; terrain, links, branches, warps, weather, placements),
                     entities/*.json (one file per entity kind), missions/*.json (one per mission),
                     campaign.json (the campaign layer's pool, prices and rules),
-                    operations/*.json (campaign-only missions: recapture, defend; unhashed)
+                    operations/*.json (campaign-only missions: recapture, defend; unhashed),
+                    endless.json (the endless war's escalation, names and mission text)
 tests/golden/       (Phase 0+) recorded replays + expected digests
 tests/terrain.*     terrain snapshot test: every screen, not just those the goldens visit
 tests/terrain_model.expected  derived model per screen (heights, landing sites, slots)
@@ -195,6 +199,7 @@ tests/entities.*    entity selftest output + bad-content refusals
 tests/world.*       later-map selftest output + bad map/operation/expansion refusals
 tests/missions.*    mission selftest output + bad-content refusals
 tests/campaign.sh   save round trips, fixtures (tests/campaign/), refusals, play + resume, rules sim
+tests/procgen.*     generator over 1000 seeds, a generated map loaded as a file, refusals, a theatre flown
 tests/pilots.sh     I-1: the flight code names no pilot; goldens replay alike with a rookie and a veteran
 tests/legacy/       the deleted mission code, verbatim: the oracle --mission-selftest checks against
 ```
@@ -248,6 +253,7 @@ as approximate and confirm before you cut.
 | 20 | **Normal play goes through COMMAND** (Phase 7): no roster screen and no SELECT MISSION outside goldens. The offered set, prices, theatres and push missions are `data/campaign.json`; the front line (`front_line`: screens with a lower id are held) moves only when a push mission is won. Only the vehicle and the stockpile reach the sim (CLAUDE.md learning 20). | `game/campaign_hub.h`, `game/campaign_rules.h` |
 | 21 | **The world remembers** (Phase 8): building damage, craters, defenses and fallen bases persist in the save; the enemy takes a turn after every sortie (repair, reinforce, counterattack). Building functions (base, radar, factory, emplacement) are `data/campaign.json`; recapture/defend operations are `data/operations/`. Everything in flight is gated on a campaign sortie (CLAUDE.md learning 21). | `game/campaign_world.h`, `game/campaign_rules.c` |
 | 22 | **Several maps, one world** (Phase 9). Every `data/maps/*.json` merges at startup; screen ids are unique across maps and links/branches/warps stay within one. A screen edge can fork by height (`east_below`), a box can warp the chopper to another screen, and a screen can have wind (x drift in `MoveHeli`), fog or a dark sky. Later maps' buildings are tagged entity placements. Only map 1 and the kinds it can meet are hashed, so the goldens never see the rest. The campaign opens maps in order (`expansions`, X at COMMAND) and is won on the last one (CLAUDE.md learning 22). | `game/map.h`, `game/chopper2.c` (`CheckScreen`, `CheckWarp`, `MoveHeli`), `game/campaign_rules.c` |
+| 23 | **The war never ends** (Phase 10). After the last map is won, X at COMMAND generates a theatre (screens 80+, missions 900+) from `rng_world` with `game/procgen.c`, which emits ordinary map ops, an expansion entry and operations. The whole text is frozen into the save (version 4) and reinstalled through the normal loaders; it is never regenerated. One theatre at a time; each deeper one is longer and better defended, all from `data/endless.json`. Goldens never see it (CLAUDE.md learning 23). | `game/procgen.c`, `game/campaign_endless.h`, `data/endless.json` |
 
 ---
 
@@ -282,6 +288,10 @@ Targets, not current reality — most of these become true at the phase noted.
 west/east links (plus, optionally, branches, warps, weather, pads and placements) — see
 `data/README.md`. Zero C changes. Don't add screens to `map1.json` lightly: it's hashed by every
 recording.
+
+**A generated theatre** (*true now*, Phase 10): tune `data/endless.json` (escalation, names,
+mission text). New terrain *shapes* or mission kinds are a change to `game/procgen.c`, and move
+the digest in `tests/procgen.expected`.
 
 **A map** (*true now*, Phase 9): a new `data/maps/<name>.json`, its missions in `data/operations/`,
 and an `expansions` entry in `data/campaign.json`. Zero C changes; `make test` snapshots its
