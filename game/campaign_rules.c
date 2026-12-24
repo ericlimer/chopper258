@@ -280,7 +280,7 @@ static bool get_name(Rd *r, int obj, const char *where, const char *key, char *o
 // One map after the first (Phase 9): the first map's rules with its own map,
 // buildings, pool and lines. Appended to the root's arc (and owned by it from
 // then on, even on failure).
-static bool read_expansion(Rd *r, CampaignRules *cr, int o, const char *where, CampaignRules **out)
+static bool read_expansion(Rd *r, CampaignRules *cr, int o, const char *where, int min_wins, CampaignRules **out)
 {
     static const char *const xkeys[] = { "map", "title", "after_wins", "price", "front_line",
                                          "victory_front_line", "buildings", "pool", "enemy", NULL };
@@ -301,6 +301,7 @@ static bool read_expansion(Rd *r, CampaignRules *cr, int o, const char *where, C
         if (strcmp(cr->maps[k]->map, x->map) == 0) return fail(r, "%s.map: \"%s\" is in the arc twice", where, x->map);
     if (!get_name(r, o, where, "title", x->title, sizeof x->title, false)) return false;
     if (!get_int(r, o, where, "after_wins", 0, 10000, &x->after_wins)) return false;
+    if (x->after_wins < min_wins) return fail(r, "%s.after_wins: the maps open in order (at least %d)", where, min_wins);
     if (!get_int(r, o, where, "price", 0, 1000000, &x->open_price)) return false;
     if (!get_int(r, o, where, "front_line", -100, 100, &x->start_front_line)) return false;
     if (!get_int(r, o, where, "victory_front_line", -100, 100, &x->victory_front_line)) return false;
@@ -336,8 +337,7 @@ static bool read_expansions(Rd *r, CampaignRules *cr)
         char where[40];
         snprintf(where, sizeof where, "expansions[%d]", i);
         CampaignRules *x = NULL;
-        if (!read_expansion(r, cr, json_at(r->j, a, i), where, &x)) return false;
-        if (x->after_wins < prev_wins) return fail(r, "%s.after_wins: the maps open in order (at least %d)", where, prev_wins);
+        if (!read_expansion(r, cr, json_at(r->j, a, i), where, prev_wins, &x)) return false;
         prev_wins = x->after_wins;
     }
     return true;
@@ -356,7 +356,7 @@ CampaignRules *rules_add_theatre(CampaignRules *root, const char *src, size_t le
     CampaignRules *x = NULL;
     // ( the root's own fields are what an expansion copies: keep the last map's
     //   flag off the copy, then put it back )
-    bool ok = read_expansion(&r, root, 0, "theatre", &x);
+    bool ok = read_expansion(&r, root, 0, "theatre", 0, &x);
     json_free(j);
     if (!ok) {
         snprintf(err, errlen, "%s", rerr);
@@ -376,6 +376,21 @@ void rules_drop_theatre(CampaignRules *root)
         free(root->maps[root->nmaps - 1]);
         root->maps[--root->nmaps] = NULL;
     }
+}
+
+bool campaign_open_theatre(Campaign *c, const CampaignRules *root)
+{
+    const CampaignRules *x = rules_theatre(root);
+    if (!x || campaign_map_index(c, x) >= 0) return false;
+    int slot = c->nmaps;
+    if (c->nmaps > 1 && !rules_map(root, c->maps[c->nmaps - 1].id)) slot = c->nmaps - 1;   // ( the old theatre )
+    if (slot >= CAMPAIGN_MAX_MAPS) return false;
+    c->funds = c->funds > x->open_price ? c->funds - x->open_price : 0;
+    rules_map_init(x, &c->maps[slot]);
+    c->nmaps = slot + 1;
+    c->current_map = slot;
+    c->noffered = 0;
+    return true;
 }
 
 const CampaignRules *rules_theatre(const CampaignRules *root)

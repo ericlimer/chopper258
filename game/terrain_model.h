@@ -48,6 +48,10 @@ bool          terrain_model_sync(TerrainModel *t);
 // ground, x is off screen, or the screen isn't in the map.
 int  terrain_height(const TerrainModel *t, int screen, int x);
 
+// Phase 10: the highest solid row in column x (TERRAIN_H when the column is
+// all sky): how far down the open sky reaches, cave ceilings and all.
+int  terrain_sky(const TerrainModel *t, int screen, int x);
+
 // The solidity mask: was (x, y) drawn by the terrain ops?
 bool terrain_solid(const TerrainModel *t, int screen, int x, int y);
 

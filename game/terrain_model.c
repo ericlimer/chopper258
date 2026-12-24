@@ -161,6 +161,14 @@ int terrain_height(const TerrainModel *t, int screen, int x)
     return s->ground[x];
 }
 
+int terrain_sky(const TerrainModel *t, int screen, int x)
+{
+    const TerrainScreen *s = find(t, screen);
+    if (!s || x < 0 || x >= TERRAIN_W) return TERRAIN_H;
+    for (int y = 0; y < TERRAIN_H; y++) if (mask_get(s, x, y)) return y;
+    return TERRAIN_H;
+}
+
 bool terrain_solid(const TerrainModel *t, int screen, int x, int y)
 {
     const TerrainScreen *s = find(t, screen);

@@ -38,6 +38,10 @@ static const char *const rating_name[5] = { "", "easy", "regular", "hard", "very
 static char hub_msg[160];                    // shown once on COMMAND's bottom line instead of the keys
 
 static const Missions *world_ops;            // data/operations/ (Phase 8): only COMMAND offers them
+static bool EndlessReady(char *why, size_t n);   // game/campaign_endless.h (Phase 10)
+static void Deeper(void);
+static bool hub_endless_line(int y);
+static Missions *theatre_ops;                // the endless theatre's operations (Phase 10), while one is loaded
 
 static int CampaignWorldEnd(void);           // game/campaign_world.h
 
@@ -46,6 +50,7 @@ static const Mission *camp_mission(int id)
 {
     const Mission *m = world_missions ? mission_by_id(world_missions, id) : NULL;
     if (!m && world_ops) m = mission_by_id(world_ops, id);
+    if (!m && theatre_ops) m = mission_by_id(theatre_ops, id);
     return m;
 }
 
@@ -141,11 +146,11 @@ static bool check_map_rules(CampaignRules *r, char *err, size_t errlen)
     return true;
 }
 
-bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen)
+bool game_set_campaign_rules(CampaignRules *r, char *err, size_t errlen)
 {
     for (int i = 0; i < r->nmaps; i++)
         if (!check_map_rules(r->maps[i], err, errlen)) return false;
-    camp_root = r;
+    camp_root = camp_root_rw = r;
     camp_rules = r;
     return true;
 }
@@ -457,6 +462,7 @@ static void hub_world_line(int y)
 static void hub_arc_line(int y)
 {
     const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
+    if (!x && hub_endless_line(y)) return;
     if (!x) {
         if (camp_root->nmaps > 1) say(8, y, 1, "Every map is open. Win %s to win the war.", camp_root->maps[camp_root->nmaps - 1]->title[0] ? camp_root->maps[camp_root->nmaps - 1]->title : "the last one");
         return;
@@ -468,11 +474,12 @@ static void hub_arc_line(int y)
         say(8, y, 3, "%s is open to us: X sends the war there, $%d.", t, x->open_price);
 }
 
-// X at COMMAND (Phase 9): open the next map of the arc.
+// X at COMMAND (Phase 9): open the next map of the arc. Phase 10: past the
+// arc, go deeper into the endless war.
 static void Expand(void)
 {
     const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
-    if (!x) { snprintf(hub_msg, sizeof hub_msg, "There is no more map. The General checked."); return; }
+    if (!x) { Deeper(); return; }
     if (!campaign_can_expand(camp_root, cur_campaign)) {
         snprintf(hub_msg, sizeof hub_msg, "Win %d missions first. You have won %d.", x->after_wins, (int) cur_campaign->won);
         return;
@@ -591,8 +598,10 @@ static void hub_draw(int sel)
     snprintf(funds, sizeof funds, "$%d", (int) c->funds);
     say(312 - text_measure(4, funds), 4, 3, "%s", funds);
 
-    if (camp_root->nmaps > 1)   // ( Phase 9: which map of the arc this is )
-        say(8, 12, 1, "%d/%d %s", camp_rules->map_index + 1, camp_root->nmaps,
+    if (camp_rules->generated)   // ( Phase 10: a theatre of the endless war )
+        say(8, 12, 1, "Theatre %d: %s", camp_rules->depth, camp_rules->title);
+    else if (camp_root->nmaps > 1)   // ( Phase 9: which map of the arc this is )
+        say(8, 12, 1, "%d/%d %s", camp_rules->map_index + 1, camp_root->nmaps - (rules_theatre(camp_root) ? 1 : 0),
             camp_rules->title[0] ? camp_rules->title : camp_rules->map);
     hub_strip(22, 36);
 
@@ -650,6 +659,8 @@ static void hub_draw(int sel)
     if (hub_msg[0]) { hub_prompt("%s", hub_msg); hub_msg[0] = 0; }
     else if (campaign_can_expand(camp_root, c))
         hub_prompt("1-%d brief  X expand  B build  R hire  P roster  Esc", c->noffered);
+    else if (EndlessReady(NULL, 0))
+        hub_prompt("1-%d brief  X deeper  B build  R hire  P roster  Esc", c->noffered);
     else hub_prompt("1-%d brief  B build  R hire $%d  P roster  Esc quit", c->noffered, camp_rules->recruit_price);
 }
 
@@ -975,6 +986,10 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
         say(16, y, 1, "The enemy has run out of map. The General has"); y += 9;
         say(16, y, 1, "run out of medals and is handing out his own."); y += 9;
         say(16, y, 1, "Nobody has told the enemy. The missions keep coming."); y += 11;
+    } else if (st->map_won && camp_rules->generated) {   // ( Phase 10: a theatre of the endless war )
+        say(16, y, 3, "THE THEATRE IS WON."); y += 11;
+        say(16, y, 1, "The enemy has fallen back further east, where"); y += 9;
+        say(16, y, 1, "there is always more east. X at COMMAND follows."); y += 11;
     } else if (st->map_won) {
         const CampaignRules *x = rules_next_map(camp_root, cur_campaign);
         say(16, y, 3, "THE MAP IS WON."); y += 11;
@@ -982,6 +997,9 @@ static void LedgerScreen(const Settlement *st, const char *survivor, bool defeat
         if (x) say(16, y, 1, "He has one: %s, after %d won.", x->title[0] ? x->title : x->map, x->after_wins);
         else say(16, y, 1, "Somebody else is already fighting over it.");
         y += 11;
+    }
+    if (st->victory && EndlessReady(NULL, 0)) {   // ( Phase 10 )
+        say(16, y, 3, "The map makers say there is more east. X at COMMAND."); y += 11;
     }
     if (defeat) {
         say(16, y, 3, "CAMPAIGN LOST."); y += 11;

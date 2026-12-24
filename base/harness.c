@@ -33,6 +33,9 @@ static bool         s_campaign_selftest = false;
 static const char  *s_campaign_check = NULL;
 static int          s_pilot_override = 0;   // --pilot rookie|veteran (tests/pilots.sh)
 static bool         s_campaign_sim = false; // --campaign-sim: play campaigns out on paper
+static int          s_procgen = 0;          // Phase 10: 1 --procgen, 2 --procgen-map, 3 --procgen-selftest
+static uint64_t     s_procgen_seed = 0;
+static int          s_procgen_depth = 0;
 static bool         s_fog          = false;
 static int          s_renderscale = 3;
 static rec_mode_t   s_rec         = REC_OFF;
@@ -454,6 +457,17 @@ void harness_init_from_args(int argc, char **argv)
         else if (strcmp(a, "--campaign-selftest") == 0) s_campaign_selftest = true;
         else if (strcmp(a, "--campaign-check") == 0 && i + 1 < argc) s_campaign_check = argv[++i];
         else if (strcmp(a, "--campaign-sim") == 0) s_campaign_sim = true;
+        else if (strcmp(a, "--procgen-selftest") == 0) s_procgen = 3;
+        else if ((strcmp(a, "--procgen") == 0 || strcmp(a, "--procgen-map") == 0) && i + 2 < argc) {
+            s_procgen = strcmp(a, "--procgen") == 0 ? 1 : 2;
+            char *end;
+            s_procgen_seed = strtoull(argv[++i], &end, 0);
+            if (*end) { fprintf(stderr, "harness: %s takes SEED DEPTH (whole numbers)\n", a); exit(2); }
+            s_procgen_depth = (int) strtol(argv[++i], &end, 10);
+            if (*end || s_procgen_depth < 1 || s_procgen_depth > 10000) {
+                fprintf(stderr, "harness: %s takes SEED DEPTH (depth 1-10000)\n", a); exit(2);
+            }
+        }
         else if (strcmp(a, "--pilot") == 0 && i + 1 < argc) {
             const char *w = argv[++i];
             if (strcmp(w, "rookie") == 0) s_pilot_override = 1;
@@ -533,6 +547,12 @@ bool         harness_campaign_selftest(void) { return s_campaign_selftest; }
 const char  *harness_campaign_check(void)    { return s_campaign_check; }
 int          harness_pilot_override(void)    { return s_pilot_override; }
 bool         harness_campaign_sim(void)      { return s_campaign_sim; }
+int          harness_procgen(uint64_t *seed, int *depth)
+{
+    if (seed) *seed = s_procgen_seed;
+    if (depth) *depth = s_procgen_depth;
+    return s_procgen;
+}
 bool         harness_saves(void)     { return s_rec == REC_OFF || s_session; }
 bool         harness_campaigns(void) { return harness_saves() || (s_rec == REC_REPLAY && s_rec_campaigns); }
 bool         harness_fog(void)         { return s_fog; }

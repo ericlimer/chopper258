@@ -73,6 +73,9 @@ const char  *harness_campaign_check(void);     // --campaign-check FILE: read, p
 // goldens both ways: the sim digest must not care (I-1).
 int          harness_pilot_override(void);
 bool         harness_campaign_sim(void);       // --campaign-sim: whole campaigns, on paper
+// Phase 10: 1 for --procgen SEED DEPTH (print a generated theatre), 2 for
+// --procgen-map SEED DEPTH (just its map file), 3 for --procgen-selftest; 0 otherwise.
+int          harness_procgen(uint64_t *seed, int *depth);
 bool         harness_fog(void);        // --fog: presentation-only fog layer
 const char  *harness_data_dir(void);   // --data <dir>, or NULL for the default
 int          harness_renderscale(void);

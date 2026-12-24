@@ -1,0 +1,10 @@
+theatres: 1000 seeds, depths 1-10, 10500 screens, 479 lakes, 5060 high peaks, the biggest 24948 bytes
+weather: 3750 windy, 3169 foggy, 2711 dark screens
+placements: 41534 (flak 15391, sam 14700, halftrack 2069, mast 1000, fueldump 1407, hq 1000, heli 3967), 55296 slots
+operations: 13500
+digest 3dde26f100b5b2b0
+depth 1: The Cinders, 7 screens, 10 missions, $400 to open
+depth 2: Lesser Hollows, 8 screens, 11 missions, $500 to open
+depth 3: The Flatlands, 9 screens, 12 missions, $600 to open
+depth 4: Damp Valley, 10 screens, 13 missions, $700 to open
+PASS procgen selftest (305003 checks)

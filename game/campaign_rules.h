@@ -189,6 +189,11 @@ CampaignRules *rules_add_theatre(CampaignRules *root, const char *src, size_t le
 void           rules_drop_theatre(CampaignRules *root);
 // The theatre on the arc now, or NULL.
 const CampaignRules *rules_theatre(const CampaignRules *root);
+// Send the campaign to the theatre just added: pay its price (never below
+// zero), and put its map in place of the last theatre's (a map whose rules are
+// gone) or after the authored ones. False when it is already open or there's
+// no room.
+bool campaign_open_theatre(Campaign *c, const CampaignRules *root);
 
 // This turn's offers for the whole campaign: the newest map's set
 // (campaign_draw_offers), then, for every older map, a defence of each base

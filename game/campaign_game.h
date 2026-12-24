@@ -34,6 +34,8 @@ static Campaign *cur_campaign;       // the campaign being played; NULL in a gol
 static const CampaignRules *camp_rules;   // data/campaign.json (Phase 7, game/campaign_hub.h): the
                                           // rules of the map being looked at / flown (Phase 9)
 static const CampaignRules *camp_root;    // ...and of the whole arc (its first map)
+static CampaignRules *camp_root_rw;       // ( Phase 10: the same, to add the endless theatre to )
+static void CampaignEndlessLoad(void);     // game/campaign_endless.h
 static int       cur_campaign_slot;  // 1..CAMPAIGN_SLOTS
 // A save read at an older version is copied aside (campaign<N>.json.v<from>)
 // the first time it is overwritten, in case the migration got something wrong.
@@ -358,6 +360,7 @@ static void CampaignPick(void)
     // from where they are now, so this changes nothing for it).
     rng_set_seeds(cur_campaign->rng_world, cur_campaign->rng_play);
     if (fresh) campaign_save(cur_campaign, cur_campaign_slot);
+    CampaignEndlessLoad();   // ( Phase 10: its generated theatre, back into the world )
 
     graphics_state_set(&gs);
 }
