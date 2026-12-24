@@ -33,6 +33,7 @@
 #define PROCGEN_VERSION 1            // bumped when the same seed would write a different theatre
 #define PROCGEN_MAX_SCREENS 12
 #define PROCGEN_FIRST_MISSION 900    // operation ids: 900 + k
+#define PROCGEN_MAX_OPS (PROCGEN_MAX_SCREENS + 4)   // a push per screen, a defence and a recapture per base
 
 typedef struct ProcgenConfig ProcgenConfig;
 
@@ -53,4 +54,3 @@ size_t procgen_theatre(const ProcgenConfig *c, uint64_t seed, int depth, char *o
 
 // The map's name for that depth ("endless3"): one theatre's screens and tags
 // never collide with the next one's in a save's history.
-void procgen_map_name(int depth, char *out, size_t n);

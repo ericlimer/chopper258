@@ -41,6 +41,13 @@ bool game_set_endless(const ProcgenConfig *c, char *err, size_t errlen)
                      "but screen %d is on %s", first, first + PROCGEN_MAX_SCREENS - 1, id, map_name_of(world_map, id));
             return false;
         }
+    for (int id = PROCGEN_FIRST_MISSION; id < PROCGEN_FIRST_MISSION + PROCGEN_MAX_OPS; id++)
+        if ((world_missions && mission_by_id(world_missions, id)) || (world_ops && mission_by_id(world_ops, id))) {
+            snprintf(err, errlen, "mission ids %d-%d are the theatres' operations, but mission %d is in "
+                     "data/missions/ or data/operations/", PROCGEN_FIRST_MISSION,
+                     PROCGEN_FIRST_MISSION + PROCGEN_MAX_OPS - 1, id);
+            return false;
+        }
     endless_cfg = c;
     return true;
 }

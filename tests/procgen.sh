@@ -14,7 +14,7 @@
 #  3. A generated map is just a map: written into data/maps/ as a file, the
 #     game loads it at startup like a hand-authored one, draws it, derives its
 #     terrain model and passes the model's own checks (take-offs on their pads).
-#  4. Bad data/endless.json is refused at startup, naming the problem.
+#  4. Bad data/endless.json, or a mission taking a theatre id, is refused at startup.
 #  5. The endless war, played: a war-won campaign, X at COMMAND opens theatre 1
 #     for its price, a sortie flies from its base and replays green, the save
 #     holds the theatre, and a second launch loads it back unchanged.
@@ -65,7 +65,7 @@ grep -q '^screen  85 ' "$tmp/model" || fail "the generated screens aren't in the
 "$BIN" --no-session --data "$tmp/d" --campaign-sim >/dev/null 2>"$tmp/log" || fail "the game won't start with a generated map file"
 ok
 
-# 4. Refusals: break a copy of data/endless.json, expect exit 2 naming it.
+# 4. Refusals: break a copy of data/endless.json (or take a theatre id), expect exit 2 naming it.
 refused=0
 refuse() {   # <what it should say> <python on E, the parsed file>
     rm -rf "$tmp/d"; cp -R "$root/data" "$tmp/d"
@@ -84,6 +84,7 @@ refuse 'names.bases: expected a list of 2'  "E['names']['bases'] = ['Brick']"
 refuse 'missing "hq"'                 "del E['text']['hq']"
 refuse 'screens.first: at least 7'    "E['screens']['first'] = 5"
 refuse 'no digits'                    "E['names']['hills'][0] = 'Hill 12'"
+refuse 'are the theatres. operations'  "import glob, re; f = sorted(glob.glob(os.environ['D'] + '/operations/*.json'))[0]; t = open(f).read(); open(os.environ['D'] + '/operations/900-clash.json', 'w').write(re.sub(r'\"offer_slot\": *[0-9]+', '\"offer_slot\": 49', re.sub(r'\"id\": *[0-9]+', '\"id\": 900', t, count=1), count=1))"
 ok
 
 # 5. The endless war, played. mkfeed as tests/campaign.sh: every keypressed()
@@ -120,4 +121,4 @@ sed -n '/"endless"/p' "$s" >"$tmp/theatre.after"
 cmp -s "$tmp/theatre.before" "$tmp/theatre.after" || fail "loading the campaign changed its frozen theatre"
 ok
 
-echo "PASS procgen ($checks checks: 1000 seeds, $refused bad endless.json refused, a theatre opened, flown and reloaded)"
+echo "PASS procgen ($checks checks: 1000 seeds, $refused bad endless.json or clashing ids refused, a theatre opened, flown and reloaded)"

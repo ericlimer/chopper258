@@ -360,7 +360,7 @@ void procgen_free(ProcgenConfig *c)
 int procgen_open_price(const ProcgenConfig *c, int depth) { return c->price_first + (depth - 1) * c->price_per; }
 int procgen_first_screen(const ProcgenConfig *c) { return c->first_screen; }
 
-void procgen_map_name(int depth, char *out, size_t n) { snprintf(out, n, "endless%d", depth); }
+static void procgen_map_name(int depth, char *out, size_t n) { snprintf(out, n, "endless%d", depth); }
 
 // ---------------------------------------------------------------- RNG ----
 // Its own stream, so a theatre is a pure function of (seed, depth).
@@ -534,7 +534,8 @@ static void pick_place(Gen *G, Screen *s)
 {
     int k = s->arche, n = G->c->nnames[k], free_ = 0;
     for (int i = 0; i < n && i < 64; i++) free_ += !G->used_name[k][i];
-    if (free_ == 0) { snprintf(s->place, sizeof s->place, "Point %c%c", 'A' + rnd(&G->g, 26), 'A' + rnd(&G->g, 26)); return; }
+    if (free_ == 0) { int a = rnd(&G->g, 26), b = rnd(&G->g, 26);   // ( one draw per statement: argument order is unspecified )
+                      snprintf(s->place, sizeof s->place, "Point %c%c", 'A' + a, 'A' + b); return; }
     int pick = rnd(&G->g, free_);
     for (int i = 0; i < n && i < 64; i++)
         if (!G->used_name[k][i] && pick-- == 0) {
@@ -670,7 +671,8 @@ static void lay_screen(Gen *G, int i, int *y)
         if (chance(&G->g, WX(c->wx_wind))) {
             int top = 10 + 5 * G->depth;
             if (top > c->wx_max_wind) top = c->wx_max_wind;
-            s->wind = range(&G->g, 5, top) * (chance(&G->g, 50) ? -1 : 1);
+            int w = range(&G->g, 5, top);   // ( two statements, so every compiler draws in this order )
+            s->wind = chance(&G->g, 50) ? -w : w;
         }
         s->fog = chance(&G->g, WX(c->wx_fog));
         s->dark = chance(&G->g, WX(c->wx_dark));
@@ -680,8 +682,6 @@ static void lay_screen(Gen *G, int i, int *y)
 }
 
 // ------------------------------------------------------------ writing ----
-
-static const char *const entity_name[6] = { "flak", "sam", "halftrack", "mast", "fueldump", "hq" };
 
 static void write_map(Gen *G, Out *o)
 {
@@ -716,7 +716,7 @@ static void write_map(Gen *G, Out *o)
             put(o, ", \"entities\": [");
             for (int k = 0; k < s->nent; k++) {
                 const Placement *p = &s->ent[k];
-                const char *kind = p->kind == -1 ? "hangar" : p->kind == -2 ? "heli" : entity_name[p->kind];
+                const char *kind = p->kind == -1 ? "hangar" : p->kind == -2 ? "heli" : kind_key[p->kind];
                 put(o, "%s{\"kind\": \"%s\", \"x\": %d", k ? ", " : "", kind, p->x);
                 if (p->has_y) put(o, ", \"y\": %d", p->y);
                 if (p->tag[0]) { put(o, ", \"tag\": "); put_str(o, p->tag); }
@@ -905,7 +905,7 @@ size_t procgen_theatre(const ProcgenConfig *c, uint64_t seed, int depth, char *o
     int nb = buildings(&G, b);
     int per = c->reward_per * (depth - 1);
     int cadence = ramp(&c->cadence, depth);
-    Op ops[PROCGEN_MAX_SCREENS + 4];
+    Op ops[PROCGEN_MAX_OPS];
     int nops = 0;
     for (int i = 1; i < G.n; i++) {
         int need = 0;

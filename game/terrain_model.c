@@ -74,34 +74,14 @@ TerrainModel *terrain_model_derive(const Map *m)
     if (!t) return NULL;
     t->map = m;
     t->front = INT_MAX;
-    t->nscreens = map_screen_count(m);
-    t->screens = calloc((size_t) (t->nscreens ? t->nscreens : 1), sizeof *t->screens);
-    if (!t->screens) { free(t); return NULL; }
-
-    // Draw offscreen: keep the framebuffer and the leaky graphics state, draw
-    // each screen from the state Doscreen() starts terrain in, then put it all
-    // back byte for byte.
-    FrameBuffer saved_fb = fb;
-    GraphicsState saved_gs;
-    graphics_state_get(&saved_gs);
-
-    for (int i = 0; i < t->nscreens; i++) {
-        TerrainScreen *s = &t->screens[i];
-        s->id = map_screen_id(m, i);
-        settextstyle(0, 0, 0);
-        setcolor(0);
-        setfillstyle(1, 1);
-        moveto(0, 0);
-        cleardevice();
-        map_draw_terrain(m, s->id);
-        scan(s);
-    }
-
-    fb = saved_fb;
-    graphics_state_set(&saved_gs);
+    if (!terrain_model_sync(t)) { free(t); return NULL; }   // ( every screen is new )
     return t;
 }
 
+// Draw offscreen: keep the framebuffer and the leaky graphics state, draw each
+// screen the model doesn't have yet from the state Doscreen() starts terrain
+// in, then put it all back byte for byte. Screens it has are kept, screens the
+// map no longer has are dropped.
 bool terrain_model_sync(TerrainModel *t)
 {
     int n = map_screen_count(t->map);
