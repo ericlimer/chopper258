@@ -37,6 +37,7 @@
 #include <stdint.h>
 
 #define RULES_MAX_POOL 64
+#define RULES_MAX_SCREENS 64
 #define RULES_MAX_NEEDS 4
 #define NO_SCREEN (-1000)  // "none" for a screen field (screen ids are -100..100)
 
@@ -72,6 +73,8 @@ typedef struct {
     int              screen;
     BuildingFunction fn;
     char             name[24]; // optional: what the screens call it ("Ocale Base")
+    char             tag[24];  // Phase 9: a later map's building is the map placement with
+                               // this tag (its screen comes from the map); "" on map 1
 } BuildingDef;
 
 // I-7: craters persist only through this policy. `persist` false switches the
@@ -98,7 +101,7 @@ typedef struct {
     int min_front_line;           // the line is never pushed west of this
 } EnemyRules;
 
-typedef struct {
+typedef struct CampaignRules {
     char      map[CAMPAIGN_ID_MAX + 1];
     int32_t   start_funds;
     int16_t   start_stock[MUNI_COUNT];
@@ -123,6 +126,19 @@ typedef struct {
     int          emplacement_price;   // a new gun in a free slot
     int          repair_price;        // rebuilding a friendly gun or radar
     int          recapture_price;     // paid when a recapture is won
+    // Phase 9: the arc. The file's top level is the first map. "expansions" are
+    // the maps after it; each one is a copy of everything above with its own
+    // map, title, buildings, pool and front lines (and, if it says, enemy).
+    char      title[32];            // what COMMAND calls the map ("Ocale to NorthCape")
+    int       map_index;            // place in the arc, 0 = the first map
+    bool      last_map;             // winning this map wins the campaign
+    int       after_wins;           // missions won before it can be opened (0: the first map)
+    int       open_price;           // what opening it costs
+    int       start_front_line;     // its front line when it opens
+    int       nscreens;             // its screen ids, west to east (game_set_campaign_rules)
+    int       screens[RULES_MAX_SCREENS];
+    int       nmaps;                // first map only: how many maps the arc has
+    struct CampaignRules *maps[CAMPAIGN_MAX_MAPS];   // first map only: maps[0] is itself
     uint64_t  hash;                 // FNV-1a of the file's bytes
 } CampaignRules;
 
@@ -131,6 +147,38 @@ typedef struct {
 CampaignRules *campaign_rules_load(const char *path, char *err, size_t errlen);
 
 const PoolEntry *rules_pool_entry(const CampaignRules *r, int mission);
+
+// Every "defends" / "recaptures" in the pool names one of the map's bases.
+// (A later map's buildings only get their screens from the map, so the game
+// calls this again once it has filled them in.)
+bool rules_check_bases(const CampaignRules *r, char *err, size_t errlen);
+
+// --- the arc (Phase 9) -------------------------------------------------------
+// `root` is what campaign_rules_load() returned (the first map's rules).
+
+// The rules of the map called `id` ("map2"), or NULL.
+const CampaignRules *rules_map(const CampaignRules *root, const char *id);
+// The rules of the map whose pool has `mission`, or NULL.
+const CampaignRules *rules_for_mission(const CampaignRules *root, int mission);
+// The campaign's map that `mr` describes (its index in c->maps), or -1.
+int  campaign_map_index(const Campaign *c, const CampaignRules *mr);
+// The next map of the arc, not yet opened (NULL: every map is open).
+const CampaignRules *rules_next_map(const CampaignRules *root, const Campaign *c);
+// Missions won is enough to open it (it may still cost more than the purse).
+bool campaign_can_expand(const CampaignRules *root, const Campaign *c);
+// Open the next map: pay for it, add it to the campaign with its bases
+// standing and its front line where the rules start it, and make it the map
+// COMMAND looks at. False (and nothing changes) when it can't be.
+bool campaign_expand(Campaign *c, const CampaignRules *root);
+// A fresh CampaignMap for `mr`'s map: its bases (its "base" buildings) intact.
+void rules_map_init(const CampaignRules *mr, CampaignMap *m);
+
+// This turn's offers for the whole campaign: the newest map's set
+// (campaign_draw_offers), then, for every older map, a defence of each base
+// under threat and a recapture of each that fell -- the enemy fights on maps
+// already left behind (VISION §3). At most `offers` + 1 in all. Leaves
+// c->current_map on the newest map.
+void campaign_world_offers(Campaign *c, const CampaignRules *root, uint16_t (*rnd)(uint16_t));
 
 // Screens of `ids` (the map's screen ids) west of the front line.
 int  rules_screens_held(const CampaignMap *m, const int *ids, int nids);
@@ -144,6 +192,8 @@ bool rules_eligible(const CampaignRules *r, const PoolEntry *e, int front_line);
 // a recapture only while its base is down, an on-demand defence only while its
 // base is threatened.
 bool rules_offerable(const CampaignRules *r, const Campaign *c, const PoolEntry *e);
+// ...on the campaign's map `mi` rather than the current one (Phase 9).
+bool rules_offerable_on(const CampaignRules *r, const Campaign *c, int mi, const PoolEntry *e);
 
 // Draw this turn's offered set into c->offered (c->noffered). First a mission
 // that defends each threatened base, then one push mission when any is
@@ -196,6 +246,12 @@ typedef struct {
 // is lost. Draws from `rnd` (rng_world) in a fixed order.
 EnemyTurn campaign_enemy_turn(Campaign *c, const CampaignRules *r, uint16_t (*rnd)(uint16_t));
 
+// Phase 9: the enemy's turn on every open map, in arc order, counted as one
+// turn. out[i] is map i's. The campaign is lost when every base on every map
+// is down.
+void campaign_world_turn(Campaign *c, const CampaignRules *root, uint16_t (*rnd)(uint16_t),
+                         EnemyTurn out[CAMPAIGN_MAX_MAPS]);
+
 // Percent chance of a counterattack with the world as it is.
 int  rules_attack_chance(const CampaignRules *r, const CampaignMap *m);
 // Standing radars on friendly screens: COMMAND can see the enemy coming.
@@ -219,7 +275,8 @@ typedef struct {
     int16_t returned[MUNI_COUNT];
     int     front_from, front_to;
     bool    won;             // the mission was won outright
-    bool    victory;         // ...and that won the map
+    bool    map_won;         // ...and that carried the line to the map's victory line (Phase 9)
+    bool    victory;         // ...and that won the campaign (the last map of the arc)
 } Settlement;
 
 // Settle a sortie into the campaign. Funds never go below zero.

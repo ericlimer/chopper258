@@ -1,0 +1,51 @@
+{
+  "id": 204,
+  "name": "RADAR HILL",
+  "verb": "destroy",
+  "advisory_difficulty": 2,
+  "offer_slot": 24,
+  "briefing": {
+    "text": "The enemy can see everything we do from a radar mast on Radar Hill, four miles east of Kettle. Most of what we do is not worth watching, but they watch it anyway. Knock down the mast. It is tall and thin and guarded by one flak gun, which is short and angry."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "hill-mast"
+      },
+      "text": [
+        " The radar mast on Radar Hill is",
+        "lying down. The enemy is blind east",
+        "of the pass. They have been told",
+        "to look harder."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "hill-mast"
+      },
+      "text": [
+        " The mast on Radar Hill is still",
+        "standing. The enemy watched you",
+        "come, look around and leave."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed at Radar Hill.",
+        "The enemy has the whole thing on",
+        "radar, in case anybody asks."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

@@ -180,7 +180,7 @@ void render()
         out += 4; // 4 pixels (not bytes)
     }
 
-    if (fog.enabled) render_fog(base, pitch / (int) sizeof(PixelType));
+    if (fog.enabled || fog.weather) render_fog(base, pitch / (int) sizeof(PixelType));
 
     int64_t tock = threadnanos();
 

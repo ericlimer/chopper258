@@ -214,7 +214,10 @@ EntityDefs *entity_defs_load(const char *dir, const char *const *legacy, int nle
             if (strcmp(files[i], want) == 0) is_legacy = true;
         }
         ok = load_def(path, src, len, &tmp[i], is_legacy, err, errlen);
-        free(src);
+        tmp[i].file = strdup(files[i]);
+        tmp[i].src = src;
+        tmp[i].srclen = len;
+        tmp[i].order = i;
         if (ok && strncmp(files[i], tmp[i].name, strlen(tmp[i].name)) != 0)
             ok = fail(err, errlen, path, "\"name\" is \"%s\" but the file must be called %s.json",
                       tmp[i].name, tmp[i].name);
@@ -242,7 +245,7 @@ EntityDefs *entity_defs_load(const char *dir, const char *const *legacy, int nle
             if (!tmp[i].name) continue;   // moved into d->defs, or never loaded
             EntityDef *e = &tmp[i];
             free(e->name); free(e->ai); free(e->silhouette); free(e->movement);
-            free(e->sound); free(e->death_text);
+            free(e->sound); free(e->death_text); free(e->file); free(e->src);
             for (int k = 0; k < e->nparams; k++) free(e->params[k].key);
             free(e->params);
         }
@@ -259,12 +262,25 @@ void entity_defs_free(EntityDefs *d)
     for (int i = 0; i < d->n; i++) {
         EntityDef *e = &d->defs[i];
         free(e->name); free(e->ai); free(e->silhouette); free(e->movement);
-        free(e->sound); free(e->death_text);
+        free(e->sound); free(e->death_text); free(e->file); free(e->src);
         for (int k = 0; k < e->nparams; k++) free(e->params[k].key);
         free(e->params);
     }
     free(d->defs);
     free(d);
+}
+
+uint64_t entity_defs_hash_of(const EntityDefs *d, const bool *used)
+{
+    uint64_t h = harness_fnv_init();
+    for (int o = 0; o < d->n; o++)
+        for (int i = 0; i < d->n; i++) {
+            const EntityDef *e = &d->defs[i];
+            if (e->order != o || !used[i + 1]) continue;
+            h = harness_fnv(h, e->file, strlen(e->file) + 1);
+            h = harness_fnv(h, e->src, e->srclen);
+        }
+    return h;
 }
 
 int16_t entity_kind(const EntityDefs *d, const char *name)

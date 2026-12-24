@@ -1,0 +1,41 @@
+ok   the world merges 2 maps (map1, map2), 32 screens
+ok   every screen knows its map (3: map 1; 40, 70: map 2)
+ok   east of the Fork, high: High Pass (43)
+ok   east of the Fork, below y 118: the Gullet (60)
+ok   the Gullet runs 60, 61, then out at Dry Lake (46)
+ok   west of Dry Lake: low into the Gullet, high to the Depot
+ok   west of Kettle is an open end, not map 1
+ok   east of map 1's last screen is an open end, not map 2
+ok   Kettle's pad has a take-off spot (20, 163)
+ok   the tag cinder-hq is on screen 49
+ok   an unknown tag is nobody
+ok   flying east off the Fork at y 140 enters the Gullet
+ok   and the Gullet's roof is drawn above you
+ok   flying east off the Fork at y 60 crosses to High Pass
+ok   flying west off Dry Lake low goes back up the Gullet
+ok   flying into the cave mouth comes out under the salt (70) at (20, 120), hovering
+ok   the cave is dark
+ok   a pilot on foot walks past the cave mouth
+ok   flying over the cave mouth doesn't enter it
+ok   Kettle: calm and clear
+ok   the Salt Flats: wind -12
+ok   100 ticks hovering on the flats drift the chopper 12.00 px west
+ok   landed, the wind doesn't move it
+ok   Fog Valley: fogged in
+ok   and the fog lifts on the next screen
+ok   map 1 has no weather
+ok   High Pass spawns the tagged sam
+ok   pass-sam isn't dead yet
+ok   bombed, pass-sam is dead by tag
+ok   a new mission has it back
+ok   a knocked-out placement never spawns (the campaign's rubble)
+ok   the Salt Flats spawn the halftrack
+ok   in 1500 ticks it patrols 80..220 (home 150, roam 70), and turns round
+ok   it stays on the road (its base row never moves)
+ok   with ground under its middle
+ok   Kettle spawns its hangar
+ok   it never moves and never dies of old age
+ok   it hums (7 ticks of sound in 400)
+ok   a bomb costs it one hp
+digest 0f68876fb84b72da
+world selftest: all passed

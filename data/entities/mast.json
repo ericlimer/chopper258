@@ -1,0 +1,43 @@
+{
+  "name": "mast",
+  "ai": "structure",
+  "identity": {
+    "silhouette": "A tall thin lattice with a dish on top: three times as tall as it is wide. Nothing else stands up like that.",
+    "movement": "Never moves. The dish doesn't either; it only sounds like it does.",
+    "sound": "A high blip once a second: its sweep."
+  },
+  "death_text": "Radar mast destroyed.",
+  "sprite": [
+    "..33333..",
+    ".3.....3.",
+    "..33333..",
+    "....3....",
+    "...333...",
+    "...3.3...",
+    "...333...",
+    "...3.3...",
+    "...333...",
+    "..3...3..",
+    "..33333..",
+    "..3...3..",
+    "..33333..",
+    "..3...3..",
+    "..33333..",
+    ".3.....3.",
+    ".3333333.",
+    ".3.....3.",
+    ".3333333.",
+    "3.......3",
+    "333333333",
+    "3.......3",
+    "2.......2",
+    "222222222"
+  ],
+  "tones": [
+    2000
+  ],
+  "params": {
+    "hp": 2,
+    "ping_every": 60
+  }
+}

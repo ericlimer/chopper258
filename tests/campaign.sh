@@ -30,6 +30,9 @@
 #  9. Upgrades reach the chopper: with the engine at level 3 the same keys fly
 #     a different trail from the first tick; with capacity 1 the sortie loads
 #     (and draws) 200 bombs and 7 of each of the others.
+# 13. The arc (Phase 9): X at COMMAND opens the Hollows only after six wins
+#     and for its price; then the home flight takes off from Kettle Base on
+#     map 2, comes home, replays, and settles on map 2.
 #
 set -u
 BIN="$(realpath "${BIN:-./bin/chopper258}")"
@@ -278,6 +281,42 @@ grep -q '^base taken and retaken: threatened, fell, recaptured' "$tmp/sim.log" |
 grep -q '^base defended: the attack broken' "$tmp/sim.log" || fail "the defence didn't hold"
 grep -q '^soak: 100 runs:' "$tmp/sim.log" || fail "the soak didn't run"
 grep -q '^steady commanders:' "$tmp/sim.log" || fail "the steady commanders didn't run"
+#     Phase 9: every map passes alone, and the whole arc can be won.
+[ "$(grep -c '^== ' "$tmp/sim.log")" -ge 3 ] || fail "the sim didn't run each map and the arc"
+grep -q '^arc commander: .* won after [0-9]* sorties, \([0-9]*\) maps of \1$' "$tmp/sim.log" \
+    || fail "a commander who wins every sortie didn't win the whole arc"
+grep -q '^steady arc commanders:' "$tmp/sim.log" || fail "the steady arc commanders didn't run"
+ok
+
+# 13. The arc (Phase 9). X at COMMAND with no wins: nothing opens. With six
+#     wins and $1000: the Hollows open for $300 and COMMAND looks at them.
+fresh
+cp "$fx/zero-craters.json" "$saves/campaign1.json"
+mkfeed "$tmp/expand.feed" 115 13 120 27 27 27
+play --no-session --feed "$tmp/expand.feed" || fail "X at COMMAND exited non-zero"
+grep -q '"id": "map2"' "$saves/campaign1.json" && fail "the Hollows opened with no missions won"
+grep -q '"economy": { "funds": 300, "won": 0' "$saves/campaign1.json" || fail "a refused expansion still charged"
+fresh
+sed 's/"funds": 300, "won": 0/"funds": 1000, "won": 6/' "$fx/zero-craters.json" >"$saves/campaign1.json"
+play --no-session --feed "$tmp/expand.feed" || fail "opening the Hollows exited non-zero"
+grep -q '"economy": { "funds": 700, "won": 6' "$saves/campaign1.json" || fail "opening the Hollows didn't cost \$300"
+grep -q '"current_map": 1,' "$saves/campaign1.json" || fail "COMMAND didn't move to the Hollows"
+grep -q '"id": "map2"' "$saves/campaign1.json" || fail "the save has no map 2"
+grep -q '"offered": \[2[01][0-9], 2[01][0-9], 2[01][0-9]\]' "$saves/campaign1.json" \
+    || fail "the offers aren't the Hollows' operations"
+cp "$saves/campaign1.json" "$tmp/hollows.json"
+#     The home flight from Kettle: up, down, settle, "y". It comes home alive,
+#     flies a different trail from Ocale's, replays, and is paid on map 2
+#     ($700 + 5 points + $10 stipend for Kettle's one screen).
+fresh
+cp "$tmp/hollows.json" "$saves/campaign1.json"
+play --feed "$tmp/home.feed" || fail "the Kettle sortie exited non-zero"
+rec="$(ls "$sessions"/*_m2[01][0-9]-alive-*.rec 2>/dev/null)"
+[ -n "$rec" ] || fail "no m2NN-alive session: the Kettle sortie didn't come home"
+cmp -s "$tmp/stock.digest" "${rec%.rec}.digest" && fail "the Kettle sortie flew Ocale's trail"
+play --replay "$rec" || fail "the Kettle sortie doesn't replay to its own digest"
+grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the Kettle sortie wasn't counted as survived"
+grep -q '"economy": { "funds": 715, "won": 6' "$saves/campaign1.json" || fail "the Kettle sortie didn't settle on map 2"
 ok
 
 echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"

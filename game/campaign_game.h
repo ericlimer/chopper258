@@ -31,7 +31,9 @@
 #define CAMPAIGN_SLOTS 6
 
 static Campaign *cur_campaign;       // the campaign being played; NULL in a golden
-static const CampaignRules *camp_rules;   // data/campaign.json (Phase 7, game/campaign_hub.h)
+static const CampaignRules *camp_rules;   // data/campaign.json (Phase 7, game/campaign_hub.h): the
+                                          // rules of the map being looked at / flown (Phase 9)
+static const CampaignRules *camp_root;    // ...and of the whole arc (its first map)
 static int       cur_campaign_slot;  // 1..CAMPAIGN_SLOTS
 // A save read at an older version is copied aside (campaign<N>.json.v<from>)
 // the first time it is overwritten, in case the migration got something wrong.
@@ -49,6 +51,7 @@ static void campaign_defaults(CampaignDefaults *d, const char *name)
     d->map_id = "map1";
     for (int i = 0; i < map_screen_count(world_map) && d->nbases < CAMPAIGN_MAX_BASES; i++) {
         int id = map_screen_id(world_map, i), n = 0;
+        if (map_owner(world_map, id) != 0) continue;   // ( Phase 9: a campaign starts on the first map )
         map_pads(world_map, id, &n);
         if (n > 0) d->base_screens[d->nbases++] = (int16_t) id;
     }

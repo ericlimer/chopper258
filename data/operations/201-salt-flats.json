@@ -1,0 +1,51 @@
+{
+  "id": 201,
+  "name": "THE SALT FLATS",
+  "verb": "search_and_destroy",
+  "advisory_difficulty": 1,
+  "offer_slot": 21,
+  "briefing": {
+    "text": "Welcome to the Hollows. Kettle Base is a hangar, a pad and a kettle. One enemy halftrack patrols the Salt Flats, one mile east, and shoots at anything that lands there. Nothing lands there, which is how it likes it. Destroy the halftrack. The wind on the flats blows west. It has never been told about helicopters."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "flats-track"
+      },
+      "text": [
+        " The halftrack on the Salt Flats",
+        "is scrap. The flats are ours, such",
+        "as they are. Nobody has asked what",
+        "the salt is for."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "flats-track"
+      },
+      "text": [
+        " The halftrack is still patrolling",
+        "the Salt Flats. It went left, then",
+        "right, then left. You went home."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed on the Salt Flats",
+        "by a halftrack that moves at the",
+        "speed of a brisk walk."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

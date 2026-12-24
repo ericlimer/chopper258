@@ -1,0 +1,67 @@
+{
+  "id": 214,
+  "name": "RECAPTURE KETTLE",
+  "verb": "base_recapture",
+  "advisory_difficulty": 3,
+  "offer_slot": 34,
+  "briefing": {
+    "text": "Kettle Base has fallen. The halftrack that took it is back on the Salt Flats, one mile east, telling everyone. Destroy the halftrack, then land on the Kettle pad. The engineers will follow with a new kettle. Retaking a base is not free: the bill comes after you land."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "screen": 40,
+        "placed_dead": "flats-track"
+      },
+      "text": [
+        " Kettle Base is ours again. The",
+        "engineers have found a new kettle.",
+        "It is the same as the old kettle."
+      ],
+      "score": 80,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "screen": 40,
+        "placed_alive": "flats-track"
+      },
+      "text": [
+        " You landed at Kettle Base with",
+        "the halftrack still driving about.",
+        "A base needs fewer halftracks."
+      ],
+      "score": 10,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "not": {
+          "screen": 40
+        }
+      },
+      "text": [
+        " Kettle Base is still in enemy",
+        "hands. Landing somewhere else does",
+        "not count."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You died trying to take back",
+        "Kettle Base. A plaque will go",
+        "up, once somebody takes it back."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

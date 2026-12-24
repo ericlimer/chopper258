@@ -44,6 +44,11 @@ typedef struct EntityDef {
     int     ntones;
     EntityParam *params;     // "params": { "name": integer, ... }
     int     nparams;
+    // Phase 9: the file as read, so a recording can hash just the kinds it can meet
+    char   *file;            // "flak.json"
+    char   *src;
+    size_t  srclen;
+    int     order;           // place in load (file-name) order
 } EntityDef;
 
 typedef struct EntityDefs {
@@ -58,6 +63,12 @@ typedef struct EntityDefs {
 EntityDefs *entity_defs_load(const char *dir, const char *const *legacy, int nlegacy,
                              char *err, size_t errlen);
 void        entity_defs_free(EntityDefs *d);
+
+// The hash of only the kinds `used[kind]` marks (1..n), folded exactly as `hash`
+// folds them all. Phase 9: a recording stores the hash of the kinds its map can
+// meet, so a kind that only another map places can be added or edited without
+// failing every golden.
+uint64_t    entity_defs_hash_of(const EntityDefs *d, const bool *used);
 
 // Kind id for `name`, or 0.
 int16_t          entity_kind(const EntityDefs *d, const char *name);

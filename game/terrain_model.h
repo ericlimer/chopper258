@@ -35,6 +35,7 @@ typedef struct TerrainModel TerrainModel;
 // Draw every screen of `m` offscreen and derive its model. Needs the font loaded
 // (font_init) because map ops can draw text. `m` must outlive the model.
 TerrainModel *terrain_model_derive(const Map *m);
+const Map    *terrain_map(const TerrainModel *t);   // the map it was derived from
 void          terrain_model_free(TerrainModel *t);
 
 // y of the ground surface in column x: the first solid pixel under the lowest

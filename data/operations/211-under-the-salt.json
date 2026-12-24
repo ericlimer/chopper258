@@ -1,0 +1,140 @@
+{
+  "id": 211,
+  "name": "UNDER THE SALT",
+  "verb": "rescue",
+  "advisory_difficulty": 3,
+  "offer_slot": 31,
+  "briefing": {
+    "text": "A prospector went into the cave at the Cave Mouth, eight miles east of Kettle, to look for salt. There was a lot of it. The prospector is now on the flat floor in the middle of the cave and would like to leave. Fly into the cave, land, get out and fetch him. It is dark. Bring him back to a base."
+  },
+  "triggers": [
+    {
+      "on": "screen_drawn",
+      "when": {
+        "screen": 70,
+        "step": 0
+      },
+      "then": [
+        {
+          "draw": [
+            166,
+            158,
+            167,
+            158,
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "on": "tick",
+      "when": {
+        "screen": 70,
+        "ejected": true,
+        "man_in_rect": [
+          163,
+          140,
+          170,
+          32767
+        ],
+        "step": 0
+      },
+      "then": [
+        {
+          "draw": [
+            166,
+            158,
+            167,
+            158,
+            0
+          ]
+        },
+        {
+          "set_step": 1
+        },
+        {
+          "message": "Prospector found.         "
+        }
+      ]
+    }
+  ],
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 1,
+        "screen": 40
+      },
+      "text": [
+        " You brought the prospector out of",
+        "the cave and back to Kettle. There",
+        "is a bag of salt for the General."
+      ],
+      "score": 110,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 1,
+        "screen": 46
+      },
+      "text": [
+        " You brought the prospector out of",
+        "the cave and back to Dry Lake. The",
+        "garrison has been given some salt."
+      ],
+      "score": 110,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 0
+      },
+      "text": [
+        " The prospector is still in the",
+        "cave, with plenty of salt and a",
+        "growing fondness for it."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 1,
+        "not": {
+          "any": [
+            {
+              "screen": 40
+            },
+            {
+              "screen": 46
+            }
+          ]
+        }
+      },
+      "text": [
+        " The prospector is out of the cave,",
+        "but you did not land at a base. The",
+        "walk home has been described as",
+        "character-building."
+      ],
+      "score": 40,
+      "hate": 1
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed under the salt.",
+        "The prospector walked out alone",
+        "and says it was not far."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

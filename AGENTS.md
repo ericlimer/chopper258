@@ -154,7 +154,8 @@ base/               the "Turbo Pascal runtime" — the seam between game and hos
   jsmn.h            vendored JSON tokenizer (MIT); json.c/.h is the typed accessor layer over it
 game/               the translated game (headers are #included into chopper2.c, not linked)
   chopper2.c        ~80 globals, main loop, input, collision, screens  (2306 lines)
-  map.c/.h          map loader + terrain op interpreter (compiled separately; reads data/maps/)
+  map.c/.h          map loader + terrain op interpreter; merges every data/maps/*.json into one
+                    world (links, branches, warps, weather, tags; compiled separately)
   terrain_dump.h    --dump-terrain snapshot of every screen (tests/terrain.sh)
   terrain_model.c/.h  semantic terrain model: ground height, landable, buildable, water, pads
   terrain_model_dump.c  --dump-terrain-model + checks against the legacy splash/pad rules
@@ -162,6 +163,7 @@ game/               the translated game (headers are #included into chopper2.c, 
   entity_def.c/.h   entity kinds loaded from data/entities/ (identity triple required)
   entity_game.h     AI registry, map placements, generic hooks for data kinds
   entity_selftest.h --entity-selftest: headless checks of the entity paths (tests/entities.sh)
+  world_selftest.h  --world-selftest: map 2's branch, warp, weather, tags, patrol/structure AIs (tests/world.sh)
   mission.c/.h      mission loader: data/missions/*.json → Mission (strict; compiled separately)
   mission_game.h    runs missions: conditions, effects, triggers, outcome rules, loadout
   mission_selftest.h --mission-selftest: every mission vs the deleted C (tests/missions.sh)
@@ -179,7 +181,8 @@ game/               the translated game (headers are #included into chopper2.c, 
   mouse.h           mouse input — almost entirely STUBBED (see fact 18); the game is keyboard-only
   bombs.h building.h explode.h people.h
 include/base/       generated-looking prototype headers
-data/               JSON content (see data/README.md): maps/map1.json (terrain, links, placements),
+data/               JSON content (see data/README.md): maps/*.json (map1 = the original strip,
+                    map2 = the Hollows; terrain, links, branches, warps, weather, placements),
                     entities/*.json (one file per entity kind), missions/*.json (one per mission),
                     campaign.json (the campaign layer's pool, prices and rules),
                     operations/*.json (campaign-only missions: recapture, defend; unhashed)
@@ -189,6 +192,7 @@ tests/terrain_model.expected  derived model per screen (heights, landing sites, 
 tests/sessions.sh   session recordings: normal play driven headless with --feed
 tests/promote.sh    make promote: a kept play session -> tests/golden/, if it replays green
 tests/entities.*    entity selftest output + bad-content refusals
+tests/world.*       later-map selftest output + bad map/operation/expansion refusals
 tests/missions.*    mission selftest output + bad-content refusals
 tests/campaign.sh   save round trips, fixtures (tests/campaign/), refusals, play + resume, rules sim
 tests/pilots.sh     I-1: the flight code names no pilot; goldens replay alike with a rookie and a veteran
@@ -243,6 +247,7 @@ as approximate and confirm before you cut.
 | 19 | **Pilots persist in a campaign save** (Phase 6): six roster slots per campaign, six campaign slots, JSON, versioned, autosaved (ironman) at every pilot pick, purchase and mission end. An old `pilots.txt` is imported once, as a version-0 save. Goldens never see any of it (CLAUDE.md learning 19). | `game/campaign.h`, `game/campaign_game.h` |
 | 20 | **Normal play goes through COMMAND** (Phase 7): no roster screen and no SELECT MISSION outside goldens. The offered set, prices, theatres and push missions are `data/campaign.json`; the front line (`front_line`: screens with a lower id are held) moves only when a push mission is won. Only the vehicle and the stockpile reach the sim (CLAUDE.md learning 20). | `game/campaign_hub.h`, `game/campaign_rules.h` |
 | 21 | **The world remembers** (Phase 8): building damage, craters, defenses and fallen bases persist in the save; the enemy takes a turn after every sortie (repair, reinforce, counterattack). Building functions (base, radar, factory, emplacement) are `data/campaign.json`; recapture/defend operations are `data/operations/`. Everything in flight is gated on a campaign sortie (CLAUDE.md learning 21). | `game/campaign_world.h`, `game/campaign_rules.c` |
+| 22 | **Several maps, one world** (Phase 9). Every `data/maps/*.json` merges at startup; screen ids are unique across maps and links/branches/warps stay within one. A screen edge can fork by height (`east_below`), a box can warp the chopper to another screen, and a screen can have wind (x drift in `MoveHeli`), fog or a dark sky. Later maps' buildings are tagged entity placements. Only map 1 and the kinds it can meet are hashed, so the goldens never see the rest. The campaign opens maps in order (`expansions`, X at COMMAND) and is won on the last one (CLAUDE.md learning 22). | `game/map.h`, `game/chopper2.c` (`CheckScreen`, `CheckWarp`, `MoveHeli`), `game/campaign_rules.c` |
 
 ---
 
@@ -273,10 +278,14 @@ See the implementation plan ([#1](https://github.com/ericlimer/chopper258/issues
 
 Targets, not current reality — most of these become true at the phase noted.
 
-**A screen** (Phase 2+, *true now* for terrain): add an entry to `data/maps/map1.json` with its
-terrain op list and west/east links — see `data/README.md`. Zero C changes. Ids are still world
-positions, so new screens go at the ends of the strip (screen −1 was added this way). Building
-slots, landing pads and warps join the screen entry in Phases 3–5, when something reads them.
+**A screen** (*true now*): add an entry to a map file in `data/maps/` with its terrain op list and
+west/east links (plus, optionally, branches, warps, weather, pads and placements) — see
+`data/README.md`. Zero C changes. Don't add screens to `map1.json` lightly: it's hashed by every
+recording.
+
+**A map** (*true now*, Phase 9): a new `data/maps/<name>.json`, its missions in `data/operations/`,
+and an `expansions` entry in `data/campaign.json`. Zero C changes; `make test` snapshots its
+terrain and the campaign sim plays it.
 
 **A mission** (*true now*): one JSON file in `data/missions/` — `verb`, `briefing`, `setup`,
 `triggers`, `outcomes`, `advisory_difficulty` and `offer_slot` (which SELECT MISSION choice offers

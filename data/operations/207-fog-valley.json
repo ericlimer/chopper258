@@ -1,0 +1,51 @@
+{
+  "id": 207,
+  "name": "FOG VALLEY",
+  "verb": "search_and_destroy",
+  "advisory_difficulty": 3,
+  "offer_slot": 27,
+  "briefing": {
+    "text": "Seven miles east of Kettle is Fog Valley, where the fog never lifts and the enemy keeps its second fuel dump. A helicopter guards it. You will not see either of them until you are close. They will not see you either, so it is fair. Destroy the fuel dump."
+  },
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_dead": "fog-dump"
+      },
+      "text": [
+        " The fuel dump in Fog Valley burned",
+        "for an hour. For the first time",
+        "anyone can remember, you could see",
+        "across the valley."
+      ],
+      "score": 100,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "placed_alive": "fog-dump"
+      },
+      "text": [
+        " The fuel dump in Fog Valley is",
+        "still there. Probably. Nobody can",
+        "see well enough to be sure."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed in Fog Valley. The",
+        "search party is waiting for the",
+        "fog to lift. It will not."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

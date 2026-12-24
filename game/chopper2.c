@@ -27,6 +27,7 @@
 #include "game/vehicle.h"
 #include "game/crater.h"
 #include "base/sound_arbiter.h"
+#include "base/shared.h"
 
 // (* Compile under Turbo Pascal version 5.0  *)
 
@@ -324,6 +325,21 @@ int16_t looop;
 void ToggleMouse();
 
 // Missions are data (Phase 5): data/missions/*.json, loaded by the entry point.
+// Terrain is data now (data/maps/map1.json, Phase 2). The map is loaded by the
+// entry point before gamecode() runs and handed over with game_set_map().
+static const Map *world_map;
+void game_set_map(const Map *m) { world_map = m; }
+// Phase 9: the map this sortie set off on (map_owner; 0 = map 1, in every golden)
+// and the weather of the screen being flown. Neither is sim state of its own:
+// both follow from onscreen.
+static int     sortie_map;
+static int16_t weather_wind;   // hundredths of a pixel a tick
+// The semantic terrain model (Phase 3) is derived from the map at startup, also
+// by the entry point. Queries supplement getpixel() collision, never replace it.
+static const TerrainModel *world_terrain;
+void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
+static bool PlacedDead(const char *tag);        // game/entity_game.h (Phase 9)
+static int16_t CampaignHomeScreen(void);        // game/campaign_world.h (Phase 9)
 #include "mission_game.h"
 #include "mouse.h"
 #include "vehicles.h"
@@ -333,14 +349,6 @@ void ToggleMouse();
 #include "explode.h"
 #include "missiona.h"
 #include "title.h"
-// Terrain is data now (data/maps/map1.json, Phase 2). The map is loaded by the
-// entry point before gamecode() runs and handed over with game_set_map().
-static const Map *world_map;
-void game_set_map(const Map *m) { world_map = m; }
-// The semantic terrain model (Phase 3) is derived from the map at startup, also
-// by the entry point. Queries supplement getpixel() collision, never replace it.
-static const TerrainModel *world_terrain;
-void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
 // Entity kinds and their AI (Phase 4).
 #include "entity_game.h"
 // Campaigns: the save, the CAMPAIGNS screen, the roster's home (Phase 6).
@@ -922,6 +930,7 @@ void MoveHeli()
     if (y> 205) Crash();
     putpic (blank,round_(x),round_(y));
     x = x + xv;
+    if ((weather_wind != 0) && (landed < 2)) x = x + weather_wind / 100.0; // ( Phase 9: wind, map data )
     y = y + yv;
     if (eject == 0) 
     {
@@ -1089,7 +1098,7 @@ void Crash()
         }
     if (eject > 0) 
     {
-        x = (320*(3-onscreen));
+        x = (320*(CampaignHomeScreen()-onscreen)); // ( was 3: Ocale; Phase 9: the base this sortie left )
         y = 50;
         xv = 0;
         yv = 0;
@@ -1119,7 +1128,10 @@ void Doscreen()
 
     cleardevice();
 
-    if (onscreen == 0) setbkcolor(0);
+    MapWeather wx = map_weather(world_map, onscreen); // ( Phase 9: map data; none on map 1 )
+    weather_wind = wx.wind;
+    fog.weather = wx.fog;
+    if ((onscreen == 0) || wx.dark) setbkcolor(0);
     else setbkcolor(bkcolor);
   
     map_draw_terrain(world_map, onscreen); // ( terrain is map data now; hooks below stay )
@@ -1641,7 +1653,7 @@ void CheckScreen()
     FOR_HELIS(eh) if (eh->alive) eh->x = eh->x - 320;
     if (cruise->alive) cruise->x = i16(cruise->x-320);
     if (pl->alive) pl->x = pl->x-320;
-    onscreen = map_east(world_map, onscreen);
+    onscreen = map_east_at(world_map, onscreen, round_(man.y), sortie_map); // ( Phase 9: low and high roads )
     x = x - 295;
     man.x = 5;
     Doscreen();
@@ -1653,9 +1665,29 @@ void CheckScreen2() // ( going west )
     FOR_HELIS(eh) if (eh->alive) eh->x = eh->x + 320;
     if (cruise->alive) cruise->x = i16(cruise->x+320);
     if (pl->alive) pl->x = pl->x+320;
-    onscreen = map_west(world_map, onscreen);
+    onscreen = map_west_at(world_map, onscreen, round_(man.y), sortie_map);
     x = x + 300;
     man.x = 302;
+    Doscreen();
+}
+
+// ( Phase 9: a cave mouth. The chopper flies in and comes out on the warp's
+//   screen, at its spot, hovering. Only with the pilot aboard: a man on foot
+//   walks past it. )
+void CheckWarp()
+{
+    const MapWarp *w;
+    if (eject != 0) return;
+    w = map_warp_at(world_map, onscreen, man.x, man.y);
+    if (w == NULL) return;
+    putpic (blank,round_(x),round_(y));
+    onscreen = w->to;
+    x = w->x;
+    y = w->y;
+    xv = 0;
+    yv = 0;
+    man.x = x+7;
+    man.y = y-2;
     Doscreen();
 }
 
@@ -2220,6 +2252,7 @@ void Main()
         if (sounds == 2) EngineSounds();
         if ((man.x > 313)) CheckScreen();
         if ((man.x < 1)) CheckScreen2();
+        CheckWarp(); // ( Phase 9: cave mouths, map data; none on map 1 )
         { Entity *eh; FOR_HELIS(eh) if (eh->alive) MoveEnemyHeli(eh); }
         EntitiesThink(); // ( Phase 4: data kinds on this screen )
         inc(&time_);
@@ -2380,6 +2413,7 @@ void Start()
         y = 148;
     }
     CampaignWorldBegin(); // ( Phase 8: the save's buildings, craters, guns; take off from a standing base )
+    sortie_map = map_owner(world_map, onscreen); // ( Phase 9: -1 off the map, as at Ocale in an empty world )
 
     if (strcmp(scene, "day") == 0) {
         setgraphmode (2);
@@ -2454,4 +2488,5 @@ void* gamecode(void *arg)
 }
 
 #include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )
+#include "world_selftest.h"    // ( --world-selftest: later maps, Phase 9 )
 #include "mission_selftest.h"  // ( --mission-selftest: the missions against the code they replaced, Phase 5 )

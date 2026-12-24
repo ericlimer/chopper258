@@ -50,6 +50,7 @@ typedef enum { REC_OFF, REC_RECORD, REC_REPLAY } rec_mode_t;
 //   --campaign-selftest   1000 randomised campaign save round trips (tests/campaign.sh)
 //   --campaign-check F    read campaign save F (migrating it), print it canonically
 //   --entity-selftest     run the entity system's headless checks (tests/entities.sh)
+//   --world-selftest      run the later maps' headless checks (tests/world.sh)
 //                         (heights, landing sites, slots, pads, water) and run
 //                         its self-checks, then exit (tests/terrain.sh)
 //   --fog                 turn on the fog layer (presentation only, Phase 3)
@@ -63,6 +64,7 @@ bool         harness_is_debug(void);   // --debug: expose developer-only toggles
 bool         harness_dump_terrain(void); // --dump-terrain: terrain snapshot mode
 bool         harness_dump_terrain_model(void); // --dump-terrain-model
 bool         harness_entity_selftest(void);    // --entity-selftest
+bool         harness_world_selftest(void);     // --world-selftest (Phase 9)
 bool         harness_mission_selftest(void);   // --mission-selftest
 bool         harness_campaign_selftest(void);  // --campaign-selftest: save round trips
 const char  *harness_campaign_check(void);     // --campaign-check FILE: read, print canonical

@@ -33,8 +33,15 @@ void terrain_dump(void)
     for (size_t s = 0; s < sizeof terrain_start_states / sizeof terrain_start_states[0]; s++)
     {
         const TerrainStartState *st = &terrain_start_states[s];
-        for (int16_t id = -2; id <= 19; id++)
+        // ( -2..19: map 1 and its open ends; then, Phase 9, every later map's screens )
+        int16_t ids[64 + 22];
+        int nids = 0;
+        for (int16_t id = -2; id <= 19; id++) ids[nids++] = id;
+        for (int i = 0; i < map_screen_count(world_map) && nids < 64 + 22; i++)
+            if (map_owner(world_map, map_screen_id(world_map, i)) > 0) ids[nids++] = (int16_t) map_screen_id(world_map, i);
+        for (int k = 0; k < nids; k++)
         {
+            int16_t id = ids[k];
             settextstyle(st->text_font, st->text_direction, st->text_charsize);
             setcolor(st->color);
             setfillstyle(st->fill_pattern, st->fill_color);

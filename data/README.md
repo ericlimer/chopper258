@@ -31,7 +31,10 @@ data:
   the AI's behaviour and the tones have to back up what it says. The game
   refuses to start on a kind missing any of the three.
 - **`ai`**: a behaviour registered in `game/entity_game.h` (`ai_registry`).
-  Today: `emplacement` (static, shoots up at the pilot). `legacy` belongs to
+  Today: `emplacement` (static, shoots up at the pilot), `patrol` (drives
+  back and forth along level ground and shoots like an emplacement) and
+  `structure` (a building: never moves, never shoots, hums now and then).
+  `legacy` belongs to
   the five kinds the translated code drives (`soldier`, `cruise`, `tank`,
   `plane`, `heli`); their files exist for the identity triple and must stay.
 - **`sprite`** (required unless legacy): rows top to bottom, `.` for nothing,
@@ -45,12 +48,22 @@ data:
   reads `fire_every` (ticks between shots), `range` (pixels to either side),
   `dead_zone` (no shot when you are this close to straight overhead) and
   `lead` (percent of the distance to aim past you; `Fire()` lobs short).
+  `patrol` reads the same four plus `move_every` (ticks per pixel rolled) and
+  `roam` (how far from where it was placed it may go). It only rolls onto
+  ground level with where it stands and into clear air, and turns round
+  otherwise, so it never draws over terrain it would carve. `structure` reads
+  `ping_every` (ticks between its tones; 0 or none: silent).
 
 A new enemy that behaves like an existing one is a new file and a placement:
 no C. A new behaviour is one AI function plus one `ai_registry` row.
 
 The entity files are replay input, like the map: a recording stores a hash of
-both, and replaying it against edited content fails up front.
+both, and replaying it against edited content fails up front. Only the kinds
+map 1 can meet are hashed (the five legacy kinds and whatever map 1 places),
+so a kind only a later map uses (`sam`, `halftrack`, `hangar`, `fueldump`,
+`mast`, `hq`) can change without touching any recording. Name a new kind so
+it sorts after map 1's kinds (kind ids follow file order), or every placed
+kind's id moves and the entity selftest digest with it.
 
 ## `missions/<nn>-<slug>.json` — what a sortie is
 
@@ -130,6 +143,7 @@ hold, tested in file order, stopping at the first that fails:
 | `rank_in`: [ranks] | *outcomes only*: the pilot's rank |
 | `cruise_near_chopper`: d | the cruise missile is within d px of the chopper |
 | `cruise_world_x_lt`: n | the cruise missile is west of n, measured from Ocale's screen |
+| `placed_dead` / `placed_alive`: tag or [tags] | the map placement with that `"tag"` (Phase 9) has / hasn't been destroyed this mission. An unspawned placement is alive. A tag no map has is refused at startup |
 | `any`: [conds] / `not`: cond | |
 
 Reading the clock (`elapsed_*`) samples it, which the sim digest sees, so put
@@ -225,6 +239,44 @@ sortie pays and how the front line moves. One file:
 - **Losing**: no living pilot and less than `recruit_price` in the purse, or
   every base destroyed (Phase 8).
 
+### More maps: the arc (Phase 9)
+
+A campaign can run across several maps. The root of `campaign.json` describes
+map 1 (give it a `"title"`, shown at COMMAND); `"expansions"` lists the maps
+after it, in the order they open:
+
+```json
+"expansions": [
+  { "map": "map2", "title": "The Hollows", "after_wins": 6, "price": 300,
+    "front_line": 41, "victory_front_line": 50,
+    "enemy": { ... min_front_line 41 ... },
+    "buildings": [ { "slot": 1, "tag": "kettle-hangar", "function": "base", "name": "Kettle Base" }, ... ],
+    "pool": [ { "mission": 201, "theatre": 41, "push": true, "reward": 80 }, ... ] }
+]
+```
+
+- **`map`** names a `maps/*.json` file by its `"name"`. **`after_wins`** is how
+  many missions the campaign must have won (in all, on any map) before **X** at
+  COMMAND opens it, for **`price`**. Each later map must ask for at least as
+  many wins as the one before it.
+- **`front_line`** is where its front starts, **`victory_front_line`** where
+  winning it is. Winning a map that isn't the last says so in the ledger and
+  carries on; winning the **last** map wins the war.
+- **`buildings`** on a later map are not slots in C: each one names a map
+  placement by **`tag`** (a data kind, usually a `structure`). One of them must
+  be a `base`: a sortie takes off from the first standing base, at its pad's
+  `takeoff` spot. Destroyed buildings stay down between sorties (the enemy's
+  turn may rebuild them), exactly like map 1's.
+- **`pool`** is the map's own missions (a mission id can be in only one map's
+  pool); **`enemy`** (optional) overrides the root's enemy settings for this
+  map. Set its `min_front_line` past the map's first base, or the enemy can
+  push the front off the west end of the map.
+- **Offers** come from the newest open map, plus a defence or recapture for
+  each threatened or fallen base on the older ones: the old maps still need
+  holding. The enemy takes its turn on every open map. The campaign is lost when
+  every base on every map is down.
+- Everything here is campaign-only: no golden reads it.
+
 ### The living world (Phase 8)
 
 ```json
@@ -295,7 +347,10 @@ against other rules may not replay; goldens never read it.
 
 Missions in exactly the `missions/` format that only the campaign offers:
 the recaptures of Ocale (101) and NorthCape (102) and the defence of
-NorthCape (103). A recapture is the `base_recapture` verb: clear the guard,
+NorthCape (103), and all of the Hollows' missions (201-215: the push up the
+strip to Cinder HQ, the Gullet, a rescue in the cave, and the defences and
+recaptures of Kettle and Dry Lake). A later map's missions name its targets by
+placement tag (`placed_dead`), not building slot. A recapture is the `base_recapture` verb: clear the guard,
 land on the fallen base's pad, pay. Its outcome is judged on the screen the
 sortie ended on (`"screen": 3`), and the fallen base doesn't void it the way
 losing a base in flight does. Ids must not clash with `missions/`. SELECT
@@ -303,7 +358,22 @@ MISSION never sees them, so no golden reads them and no recording hashes
 them: like `campaign.json`, editing them can stop an old play session from
 promoting.
 
-## `maps/map1.json` — the strip
+## `maps/*.json` — the world
+
+`map1.json` is the original strip; every other file in `maps/` is another map
+(Phase 9), loaded in name order and merged into one world. Each file has a
+`"name"` (unique), and screen ids are unique across the whole world: map 2
+uses 40-49, 60-61 and 70. A map's links, branches and warps stay inside it,
+and flying off an open end never runs on into another map's screens. Only
+`map1.json` is replay input (the goldens hash it); later maps aren't, so
+editing them never breaks a recording.
+
+**Adding a map**, with no C: write `maps/<name>.json` (screens, links, pads with
+a `takeoff`, tagged placements for its buildings), its missions in
+`operations/`, and an `expansions` entry in `campaign.json` (above). Then
+`make test`: `tests/terrain.sh` adds its screens to the snapshot and model
+files (regenerate them, below), and the campaign sim plays the new map alone
+and as part of the arc.
 
 ```json
 {
@@ -321,12 +391,23 @@ promoting.
 
 Each screen has:
 
-- **`id`**: the screen number the game uses (`onscreen`). Ids are still world
-  positions: several formulas turn the screen number into an absolute x. So a
-  screen's neighbours must be `id-1` and `id+1` until Phase 9 gives screens a
-  world position.
-- **`west` / `east`**: the screen you reach by leaving the left / right edge.
-  The loader rejects anything except `id-1` / `id+1` for now.
+- **`id`**: the screen number the game uses (`onscreen`), unique in the world.
+- **`west` / `east`**: the screen you reach by leaving the left / right edge:
+  any screen of the same map (not the screen itself), or `id-1` / `id+1` for
+  an open end.
+- **`west_below` / `east_below`** (optional, Phase 9): `{"y": 118, "to": 60}`.
+  Leave that edge with the pilot at or below `y` and you come out on `to`
+  instead: the low road. The Fork (42) and Dry Lake (46) use it for the Gullet.
+  Draw the terrain so the two roads are really separated at that height.
+- **`warps`** (optional): up to 8 `{"left", "right", "top", "bottom", "to",
+  "x", "y"}` boxes. The chopper (never a pilot on foot) entering one comes out
+  on screen `to`, hovering at (x, y). The Cave Mouth (48) warps into the cave
+  (70), which you leave by its ordinary west and east links.
+- **`weather`** (optional): `{"wind": -12, "fog": true, "dark": true}`. `wind`
+  is hundredths of a pixel per tick added to the chopper's x while it isn't
+  landed (-100..100; negative blows west). `fog` turns on the fog layer for
+  that screen (presentation only: it never touches collision or a digest).
+  `dark` gives the screen a black sky.
 - **`ops`**: terrain draw ops, run in order when the screen is entered.
 - **`water`** (optional): splash zones, a list of polygons, each a list of
   `[x, y]` points (at least 3). The chopper splashes when it hits the ground
@@ -334,7 +415,9 @@ Each screen has:
 - **`pads`** (optional): landing pads, a list of
   `{"left": l, "right": r, "top": t, "bottom": b}` rearm zones. Landed on
   (or walked to), with the pilot strictly inside, the chopper rearms. `top` and
-  `bottom` are optional; a missing side is unbounded.
+  `bottom` are optional; a missing side is unbounded. A later map's base pads
+  also carry `"takeoff": [x, y]`, where a sortie from that base puts the
+  chopper (on the pad, sitting on the ground: `tests/terrain.sh` checks it).
 - **`entities`** (optional): enemies placed on the screen, a list of
   `{"kind": "flak", "x": 205}`. `kind` is a file in `entities/` (below); a
   data kind or `"heli"`, never the other legacy kinds. `x` is the left edge of
@@ -343,7 +426,9 @@ Each screen has:
   the screen in a mission and doesn't come back that mission once destroyed.
   A screen holds at most 12 live entities (`ENT_SCREEN_BUDGET`), and
   placements always leave 8 of the pool's 32 slots for paratroopers; a
-  placement past either limit just doesn't appear.
+  placement past either limit just doesn't appear. A placement may carry a
+  `"tag"` (1-23 letters, unique in the world) for missions (`placed_dead`)
+  and the campaign (a later map's buildings) to name it by.
 
 ```json
 { "id": 15, "west": 14, "east": 16,
@@ -409,6 +494,11 @@ mission content is refused. After a deliberate content change regenerate it
 (`./bin/chopper258 --mission-selftest > tests/missions.expected`): the checks
 against the old code still have to pass for missions 1-20, so changing what
 one of them *does* means changing the oracle too, on purpose, in its own commit.
+
+`tests/world.sh` runs the world selftest on map 2 (the branch at the Fork,
+the cave warp, wind and fog, tags, the halftrack and the hangar) against
+`tests/world.expected`, and checks that broken maps, operations and expansions
+are refused at startup.
 
 `tests/entities.sh` runs the entity selftest (the flak gun on screen 12, three
 helicopters at once, the pool, the arbiter) against `tests/entities.expected`,

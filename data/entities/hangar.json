@@ -1,0 +1,32 @@
+{
+  "name": "hangar",
+  "ai": "structure",
+  "identity": {
+    "silhouette": "A round-roofed hut, open at both ends, with a door you can see through. Ours. Big enough to park a chopper in, which nobody does.",
+    "movement": "Never moves.",
+    "sound": "The base radio, every two seconds: the same two notes, low then high."
+  },
+  "death_text": "The base is gone.",
+  "sprite": [
+    "........33333333........",
+    ".....333........333.....",
+    "...33..............33...",
+    "..3..................3..",
+    ".3....................3.",
+    ".3....................3.",
+    "3......................3",
+    "3...2222........2222...3",
+    "3...2..2...33...2..2...3",
+    "3...2222...33...2222...3",
+    "3..........33..........3",
+    "333333333333333333333333"
+  ],
+  "tones": [
+    440,
+    660
+  ],
+  "params": {
+    "hp": 4,
+    "ping_every": 120
+  }
+}

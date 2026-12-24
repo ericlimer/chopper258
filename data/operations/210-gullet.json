@@ -1,0 +1,66 @@
+{
+  "id": 210,
+  "name": "THE GULLET",
+  "verb": "recon",
+  "advisory_difficulty": 2,
+  "offer_slot": 30,
+  "briefing": {
+    "text": "Somebody has to fly the Gullet. It is a canyon that leaves the Fork low on its east side and comes out at Dry Lake, and nobody knows what is in it. Fly the whole Gullet, west to east. The walls are close and the ceiling is the ground. Bring back a description."
+  },
+  "triggers": [
+    {
+      "on": "tick",
+      "when": {
+        "screen": 61,
+        "step": 0
+      },
+      "then": [
+        {
+          "set_step": 1
+        },
+        {
+          "message": "Gullet surveyed.          "
+        }
+      ]
+    }
+  ],
+  "outcomes": [
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 1
+      },
+      "text": [
+        " You flew the length of the Gullet.",
+        "Your description: narrow. It has",
+        "been filed under geography."
+      ],
+      "score": 70,
+      "hate": 0
+    },
+    {
+      "when": {
+        "pilot_alive": true,
+        "step": 0
+      },
+      "text": [
+        " You did not get through the Gullet.",
+        "The description we have so far is",
+        "\"a canyon\". We had that already."
+      ],
+      "score": 5,
+      "hate": 2
+    },
+    {
+      "when": {
+        "pilot_alive": false
+      },
+      "text": [
+        " You were killed in the Gullet. It",
+        "has been described as narrow."
+      ],
+      "score": 2,
+      "hate": -1
+    }
+  ]
+}

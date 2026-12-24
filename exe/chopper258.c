@@ -33,6 +33,7 @@
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -59,6 +60,7 @@ void game_set_map(const Map *m);   // game/chopper2.c
 void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
 int  entity_selftest(void);                      // game/entity_selftest.h
+int  world_selftest(void);                       // game/world_selftest.h
 int  campaign_check(const char *path);           // game/campaign_game.h
 static void derive_terrain(const Map *map);
 
@@ -85,7 +87,24 @@ int main(int argc, char **argv)
             exit(2);
         }
     }
-    harness_set_map_hash(harness_fnv(map_file_hash(map), &defs->hash, sizeof defs->hash));
+    // What a recording checks: the first map's file and the entity kinds it can
+    // meet (the legacy five and what it places). Phase 9: later maps and the
+    // kinds only they place are campaign content no golden can reach, so they
+    // can be added and edited without failing every recording.
+    {
+        bool *used = calloc((size_t) defs->n + 1, sizeof *used);
+        if (!used) { fprintf(stderr, "chopper258: out of memory\n"); exit(2); }
+        for (int16_t k = 1; k <= defs->n; k++) used[k] = entity_def(defs, k)->legacy;
+        for (int i = 0; i < map_screen_count(map); i++) {
+            int id = map_screen_id(map, i), n = 0;
+            if (map_owner(map, id) != 0) continue;
+            const MapEntity *pe = map_entities(map, id, &n);
+            for (int k = 0; k < n; k++) used[entity_kind(defs, pe[k].kind)] = true;
+        }
+        uint64_t kinds = entity_defs_hash_of(defs, used);
+        free(used);
+        harness_set_map_hash(harness_fnv(map_file_hash(map), &kinds, sizeof kinds));
+    }
     {
         char err[512];
         Missions *ms = load_missions();
@@ -149,6 +168,12 @@ int main(int argc, char **argv)
         font_init();
         derive_terrain(map);
         return entity_selftest();
+    }
+    if (harness_world_selftest())   // ( Phase 9: the later maps, same harness )
+    {
+        font_init();
+        derive_terrain(map);
+        return world_selftest();
     }
 
     // Mission checks: the data-driven missions against the code they replaced.
@@ -288,9 +313,14 @@ static CampaignRules *load_campaign_rules(void)
     return r;
 }
 
+static int cmp_name(const void *a, const void *b) { return strcmp(*(char *const *) a, *(char *const *) b); }
+
+// The world: map1.json, the original strip, first (its screens, placements and
+// hash are what every recording knows), then every other data/maps/*.json in
+// file-name order (Phase 9). The campaign opens the later ones as expansions.
 static Map *load_world_map(void)
 {
-    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    char dir[PATH_MAX], path[PATH_MAX + 64], err[512];
     data_dir(dir, sizeof dir);
     snprintf(path, sizeof path, "%s/maps/map1.json", dir);
 
@@ -299,6 +329,34 @@ static Map *load_world_map(void)
         fprintf(stderr, "chopper258: cannot load the map: %s\n"
                         "  (content is read from <exe>/../data; use --data DIR to point elsewhere)\n",
                 err);
+        exit(2);
+    }
+
+    char maps[PATH_MAX + 8];
+    snprintf(maps, sizeof maps, "%s/maps", dir);
+    DIR *dp = opendir(maps);
+    char *names[32];
+    int n = 0;
+    struct dirent *de;
+    while (dp && (de = readdir(dp)) && n < 32) {
+        size_t l = strlen(de->d_name);
+        if (l < 6 || strcmp(de->d_name + l - 5, ".json") != 0 || strcmp(de->d_name, "map1.json") == 0) continue;
+        names[n++] = strdup(de->d_name);
+    }
+    if (dp) closedir(dp);
+    qsort(names, (size_t) n, sizeof *names, cmp_name);
+    bool ok = true;
+    for (int i = 0; i < n; i++) {
+        snprintf(path, sizeof path, "%s/%s", maps, names[i]);
+        free(names[i]);
+        if (!ok) continue;
+        Map *more = map_load(path, err, sizeof err);
+        if (!more) { ok = false; continue; }
+        if (!map_merge(m, more, err, sizeof err)) { map_free(more); ok = false; }
+    }
+    if (ok) ok = map_check_links(m, err, sizeof err);
+    if (!ok) {
+        fprintf(stderr, "chopper258: cannot load the maps: %s\n", err);
         exit(2);
     }
     return m;

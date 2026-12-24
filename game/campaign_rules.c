@@ -90,38 +90,44 @@ static bool get_bool(Rd *r, int obj, const char *where, const char *key, bool *o
     return true;
 }
 
-// Phase 8: "buildings", "craters", "enemy", "build".
-static bool read_world(Rd *r, CampaignRules *cr)
+// "buildings": one per slot, in order. On map 1 a building names its screen;
+// on a later map (Phase 9) it names the map placement that is the building
+// ("tag"), and the game fills in the screen from the map.
+static bool read_buildings(Rd *r, int a, const char *where0, CampaignRules *cr, bool later)
 {
-    static const char *const bkeys[] = { "slot", "screen", "function", "name", NULL };
-    static const char *const ckeys[] = { "persist", "min_radius", "max_per_map", "smooth_per_turn", NULL };
-    static const char *const ekeys[] = { "repair_chance", "repairs_per_turn", "reinforce_chance",
-                                         "max_reinforcements", "raid_size", "attack_base",
-                                         "attack_per_reinforcement", "attack_per_radar", "attack_max",
-                                         "min_front_line", NULL };
-    static const char *const pkeys[] = { "emplacement", "repair", "recapture", NULL };
-
-    int a = need(r, 0, "campaign", "buildings");
-    if (a < 0) return false;
+    static const char *const bkeys[] = { "slot", "screen", "tag", "function", "name", NULL };
     if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_BUILDINGS)
-        return fail(r, "campaign.buildings: expected a list of at most %d", CAMPAIGN_MAX_BUILDINGS);
+        return fail(r, "%s: expected a list of at most %d", where0, CAMPAIGN_MAX_BUILDINGS);
     cr->nbuildings = json_len(r->j, a);
     for (int i = 0; i < cr->nbuildings; i++) {
-        char where[32];
-        snprintf(where, sizeof where, "buildings[%d]", i);
+        char where[64];
+        snprintf(where, sizeof where, "%s[%d]", where0, i);
         int b = json_at(r->j, a, i);
         BuildingDef *d = &cr->buildings[i];
+        memset(d, 0, sizeof *d);
         if (!only_keys(r, b, where, bkeys)) return false;
         if (!get_int(r, b, where, "slot", 1, CAMPAIGN_MAX_BUILDINGS, &d->slot)) return false;
         if (d->slot != i + 1) return fail(r, "%s.slot: expected %d (one entry per slot, in order)", where, i + 1);
-        if (!get_int(r, b, where, "screen", -100, 100, &d->screen)) return false;
+        int t = json_get(r->j, b, "tag");
+        if (t >= 0) {
+            if (!later) return fail(r, "%s.tag: map 1's buildings are its slots; give a \"screen\"", where);
+            if (json_get(r->j, b, "screen") >= 0) return fail(r, "%s: a \"tag\" or a \"screen\", not both", where);
+            char *tg = json_strdup(r->j, t);
+            if (!tg || !*tg || strlen(tg) >= sizeof d->tag) {
+                free(tg);
+                return fail(r, "%s.tag: expected a map placement's tag (1 to %d letters)", where, (int) sizeof d->tag - 1);
+            }
+            snprintf(d->tag, sizeof d->tag, "%s", tg);
+            free(tg);
+            d->screen = NO_SCREEN;
+        } else if (later) return fail(r, "%s: a later map's building is a map placement: give its \"tag\"", where);
+        else if (!get_int(r, b, where, "screen", -100, 100, &d->screen)) return false;
         int f = need(r, b, where, "function");
         if (f < 0) return false;
         d->fn = BLD_FUNCTION_COUNT;
         for (int k = 0; k < BLD_FUNCTION_COUNT; k++) if (json_eq(r->j, f, fn_names[k])) d->fn = (BuildingFunction) k;
         if (d->fn == BLD_FUNCTION_COUNT)
             return fail(r, "%s.function: expected target, base, emplacement, radar or factory", where);
-        d->name[0] = 0;
         if ((f = json_get(r->j, b, "name")) >= 0) {
             char *nm = json_strdup(r->j, f);
             if (!nm || !*nm || strlen(nm) >= sizeof d->name) {
@@ -132,6 +138,37 @@ static bool read_world(Rd *r, CampaignRules *cr)
             free(nm);
         }
     }
+    return true;
+}
+
+static bool read_enemy(Rd *r, int o, const char *where, EnemyRules *e)
+{
+    static const char *const ekeys[] = { "repair_chance", "repairs_per_turn", "reinforce_chance",
+                                         "max_reinforcements", "raid_size", "attack_base",
+                                         "attack_per_reinforcement", "attack_per_radar", "attack_max",
+                                         "min_front_line", NULL };
+    if (o < 0 || !only_keys(r, o, where, ekeys)) return false;
+    if (!get_int(r, o, where, "repair_chance", 0, 100, &e->repair_chance)) return false;
+    if (!get_int(r, o, where, "repairs_per_turn", 0, CAMPAIGN_MAX_BUILDINGS, &e->repairs_per_turn)) return false;
+    if (!get_int(r, o, where, "reinforce_chance", 0, 100, &e->reinforce_chance)) return false;
+    if (!get_int(r, o, where, "max_reinforcements", 0, CAMPAIGN_MAX_REINFORCE, &e->max_reinforcements)) return false;
+    if (!get_int(r, o, where, "raid_size", 0, 8, &e->raid_size)) return false;
+    if (!get_int(r, o, where, "attack_base", 0, 100, &e->attack_base)) return false;
+    if (!get_int(r, o, where, "attack_per_reinforcement", 0, 100, &e->attack_per_reinforcement)) return false;
+    if (!get_int(r, o, where, "attack_per_radar", 0, 100, &e->attack_per_radar)) return false;
+    if (!get_int(r, o, where, "attack_max", 0, 100, &e->attack_max)) return false;
+    if (!get_int(r, o, where, "min_front_line", -100, 100, &e->min_front_line)) return false;
+    return true;
+}
+
+// Phase 8: "buildings", "craters", "enemy", "build".
+static bool read_world(Rd *r, CampaignRules *cr)
+{
+    static const char *const ckeys[] = { "persist", "min_radius", "max_per_map", "smooth_per_turn", NULL };
+    static const char *const pkeys[] = { "emplacement", "repair", "recapture", NULL };
+
+    int a = need(r, 0, "campaign", "buildings");
+    if (a < 0 || !read_buildings(r, a, "buildings", cr, false)) return false;
 
     int o = need(r, 0, "campaign", "craters");
     if (o < 0 || !only_keys(r, o, "craters", ckeys)) return false;
@@ -141,18 +178,7 @@ static bool read_world(Rd *r, CampaignRules *cr)
     if (!get_int(r, o, "craters", "smooth_per_turn", 0, CRATER_MAX_RADIUS, &cr->craters.smooth_per_turn)) return false;
 
     o = need(r, 0, "campaign", "enemy");
-    if (o < 0 || !only_keys(r, o, "enemy", ekeys)) return false;
-    EnemyRules *e = &cr->enemy;
-    if (!get_int(r, o, "enemy", "repair_chance", 0, 100, &e->repair_chance)) return false;
-    if (!get_int(r, o, "enemy", "repairs_per_turn", 0, CAMPAIGN_MAX_BUILDINGS, &e->repairs_per_turn)) return false;
-    if (!get_int(r, o, "enemy", "reinforce_chance", 0, 100, &e->reinforce_chance)) return false;
-    if (!get_int(r, o, "enemy", "max_reinforcements", 0, CAMPAIGN_MAX_REINFORCE, &e->max_reinforcements)) return false;
-    if (!get_int(r, o, "enemy", "raid_size", 0, 8, &e->raid_size)) return false;
-    if (!get_int(r, o, "enemy", "attack_base", 0, 100, &e->attack_base)) return false;
-    if (!get_int(r, o, "enemy", "attack_per_reinforcement", 0, 100, &e->attack_per_reinforcement)) return false;
-    if (!get_int(r, o, "enemy", "attack_per_radar", 0, 100, &e->attack_per_radar)) return false;
-    if (!get_int(r, o, "enemy", "attack_max", 0, 100, &e->attack_max)) return false;
-    if (!get_int(r, o, "enemy", "min_front_line", -100, 100, &e->min_front_line)) return false;
+    if (o < 0 || !read_enemy(r, o, "enemy", &cr->enemy)) return false;
 
     o = need(r, 0, "campaign", "build_prices");
     if (o < 0 || !only_keys(r, o, "build_prices", pkeys)) return false;
@@ -162,18 +188,158 @@ static bool read_world(Rd *r, CampaignRules *cr)
     return true;
 }
 
+// Every "defends" / "recaptures" names a base. A later map's buildings get
+// their screens from the map, so the game checks those once it has them.
+static bool check_bases(Rd *r, const CampaignRules *cr)
+{
+    for (int i = 0; i < cr->npool; i++) {
+        const PoolEntry *p = &cr->pool[i];
+        int bases[2] = { p->defends, p->recaptures };
+        for (int k = 0; k < 2; k++) {
+            if (bases[k] == NO_SCREEN) continue;
+            bool found = false;
+            for (int q = 0; q < cr->nbuildings; q++)
+                found |= cr->buildings[q].fn == BLD_BASE && cr->buildings[q].screen == bases[k];
+            if (!found) return fail(r, "pool[%d]: there's no base on screen %d (buildings)", i, bases[k]);
+        }
+    }
+    return true;
+}
+
+bool rules_check_bases(const CampaignRules *cr, char *err, size_t errlen)
+{
+    Rd r = { NULL, err, errlen };
+    return check_bases(&r, cr);
+}
+
+static bool read_pool(Rd *r, int a, const char *where0, CampaignRules *cr)
+{
+    static const char *const pool_keys[] = { "mission", "theatre", "push", "reward",
+                                             "needs", "defends", "recaptures", "on_demand", NULL };
+    if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) < 1 || json_len(r->j, a) > RULES_MAX_POOL)
+        return fail(r, "%s: expected a list of 1 to %d missions", where0, RULES_MAX_POOL);
+    cr->npool = json_len(r->j, a);
+    for (int i = 0; i < cr->npool; i++) {
+        char where[64];
+        snprintf(where, sizeof where, "%s[%d]", where0, i);
+        int e = json_at(r->j, a, i), n;
+        PoolEntry *p = &cr->pool[i];
+        if (!only_keys(r, e, where, pool_keys)) return false;
+        if (!get_int(r, e, where, "mission", 1, 30000, &p->mission)) return false;
+        if (!get_int(r, e, where, "theatre", -100, 100, &p->theatre)) return false;
+        if (!get_int(r, e, where, "reward", 0, 100000, &p->reward)) return false;
+        n = need(r, e, where, "push");
+        if (n < 0) return false;
+        if (!json_bool(r->j, n, &p->push)) return fail(r, "%s.push: expected true or false", where);
+        // Phase 8: optional
+        p->nneeds = 0;
+        p->defends = p->recaptures = NO_SCREEN;
+        p->on_demand = false;
+        if ((n = json_get(r->j, e, "needs")) >= 0) {
+            if (json_kind(r->j, n) != JSON_ARRAY || json_len(r->j, n) > RULES_MAX_NEEDS)
+                return fail(r, "%s.needs: expected a list of at most %d building slots", where, RULES_MAX_NEEDS);
+            p->nneeds = json_len(r->j, n);
+            for (int k = 0; k < p->nneeds; k++) {
+                long v;
+                if (!json_long(r->j, json_at(r->j, n, k), &v) || v < 1 || v > cr->nbuildings)
+                    return fail(r, "%s.needs[%d]: expected a building slot from 1 to %d", where, k, cr->nbuildings);
+                p->needs[k] = (int) v;
+            }
+        }
+        if (json_get(r->j, e, "defends") >= 0 && !get_int(r, e, where, "defends", -100, 100, &p->defends)) return false;
+        if (json_get(r->j, e, "recaptures") >= 0 && !get_int(r, e, where, "recaptures", -100, 100, &p->recaptures))
+            return false;
+        if (json_get(r->j, e, "on_demand") >= 0 && !get_bool(r, e, where, "on_demand", &p->on_demand)) return false;
+        if (p->defends != NO_SCREEN && p->recaptures != NO_SCREEN)
+            return fail(r, "%s: a mission can't both defend and recapture", where);
+        if (p->recaptures != NO_SCREEN) p->on_demand = true;
+        if (p->on_demand && p->defends == NO_SCREEN && p->recaptures == NO_SCREEN)
+            return fail(r, "%s.on_demand: only for a mission that defends or recaptures a base", where);
+        if (p->push && p->on_demand) return fail(r, "%s: an on-demand operation can't be a push", where);
+        for (int k = 0; k < i; k++)
+            if (cr->pool[k].mission == p->mission)
+                return fail(r, "%s: mission %d is in the pool twice", where, p->mission);
+    }
+    return true;
+}
+
+static bool get_name(Rd *r, int obj, const char *where, const char *key, char *out, size_t n, bool required)
+{
+    int v = json_get(r->j, obj, key);
+    if (v < 0) {
+        if (required) return fail(r, "%s: missing \"%s\"", where, key);
+        return true;
+    }
+    char *s = json_strdup(r->j, v);
+    if (!s || !*s || strlen(s) >= n) { free(s); return fail(r, "%s.%s: expected a name of 1 to %d letters", where, key, (int) n - 1); }
+    snprintf(out, n, "%s", s);
+    free(s);
+    return true;
+}
+
+// "expansions": the maps after the first (Phase 9). Each is the first map's
+// rules with its own map, buildings, pool and lines.
+static bool read_expansions(Rd *r, CampaignRules *cr)
+{
+    static const char *const xkeys[] = { "map", "title", "after_wins", "price", "front_line",
+                                         "victory_front_line", "buildings", "pool", "enemy", NULL };
+    int a = json_get(r->j, 0, "expansions");
+    if (a < 0) return true;
+    if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_MAPS - 1)
+        return fail(r, "campaign.expansions: expected a list of at most %d maps", CAMPAIGN_MAX_MAPS - 1);
+    int prev_wins = 0;
+    for (int i = 0; i < json_len(r->j, a); i++) {
+        char where[40];
+        snprintf(where, sizeof where, "expansions[%d]", i);
+        int o = json_at(r->j, a, i);
+        if (!only_keys(r, o, where, xkeys)) return false;
+        CampaignRules *x = malloc(sizeof *x);
+        if (!x) return fail(r, "out of memory");
+        *x = *cr;
+        x->nmaps = 0;
+        cr->maps[cr->nmaps++] = x;   // ( owned by the root from here, even on failure )
+        x->map_index = i + 1;
+        x->title[0] = 0;
+        if (!get_name(r, o, where, "map", x->map, sizeof x->map, true)) return false;
+        for (int k = 0; k < cr->nmaps - 1; k++)
+            if (strcmp(cr->maps[k]->map, x->map) == 0) return fail(r, "%s.map: \"%s\" is in the arc twice", where, x->map);
+        if (!get_name(r, o, where, "title", x->title, sizeof x->title, false)) return false;
+        if (!get_int(r, o, where, "after_wins", 0, 10000, &x->after_wins)) return false;
+        if (x->after_wins < prev_wins) return fail(r, "%s.after_wins: the maps open in order (at least %d)", where, prev_wins);
+        prev_wins = x->after_wins;
+        if (!get_int(r, o, where, "price", 0, 1000000, &x->open_price)) return false;
+        if (!get_int(r, o, where, "front_line", -100, 100, &x->start_front_line)) return false;
+        if (!get_int(r, o, where, "victory_front_line", -100, 100, &x->victory_front_line)) return false;
+        int n = need(r, o, where, "buildings");
+        char w2[64];
+        snprintf(w2, sizeof w2, "%s.buildings", where);
+        if (n < 0 || !read_buildings(r, n, w2, x, true)) return false;
+        snprintf(w2, sizeof w2, "%s.pool", where);
+        n = need(r, o, where, "pool");
+        if (n < 0 || !read_pool(r, n, w2, x)) return false;
+        if ((n = json_get(r->j, o, "enemy")) >= 0) {
+            snprintf(w2, sizeof w2, "%s.enemy", where);
+            if (!read_enemy(r, n, w2, &x->enemy)) return false;
+        }
+        for (int k = 0; k < cr->nmaps - 1; k++)
+            for (int q = 0; q < x->npool; q++)
+                if (rules_pool_entry(cr->maps[k], x->pool[q].mission))
+                    return fail(r, "%s.pool: mission %d is already in %s's pool", where, x->pool[q].mission,
+                                cr->maps[k]->map);
+    }
+    return true;
+}
+
 static bool read_rules(Rd *r, CampaignRules *cr)
 {
-    static const char *const keys[] = { "map", "start", "victory_front_line", "offers", "push_reach",
+    static const char *const keys[] = { "map", "title", "start", "victory_front_line", "offers", "push_reach",
                                         "stipend_per_screen", "recruit_price", "replacement_price",
                                         "crates", "upgrade_prices", "pilot_survival", "pool",
-                                        "buildings", "craters", "enemy", "build_prices", NULL };
+                                        "buildings", "craters", "enemy", "build_prices", "expansions", NULL };
     static const char *const start_keys[] = { "funds", "bombs", "missiles", "megabombs", NULL };
     static const char *const crate_keys[] = { "rounds", "price", NULL };
     static const char *const upg_keys[] = { "armor", "capacity", "engine", NULL };
     static const char *const surv_keys[] = { "per_sortie", "max", NULL };
-    static const char *const pool_keys[] = { "mission", "theatre", "push", "reward",
-                                             "needs", "defends", "recaptures", "on_demand", NULL };
 
     if (!only_keys(r, 0, "campaign", keys)) return false;
 
@@ -232,59 +398,20 @@ static bool read_rules(Rd *r, CampaignRules *cr)
     if (!read_world(r, cr)) return false;
 
     int a = need(r, 0, "campaign", "pool");
-    if (a < 0) return false;
-    if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) < 1 || json_len(r->j, a) > RULES_MAX_POOL)
-        return fail(r, "campaign.pool: expected a list of 1 to %d missions", RULES_MAX_POOL);
-    cr->npool = json_len(r->j, a);
-    for (int i = 0; i < cr->npool; i++) {
-        char where[32];
-        snprintf(where, sizeof where, "pool[%d]", i);
-        int e = json_at(r->j, a, i);
-        PoolEntry *p = &cr->pool[i];
-        if (!only_keys(r, e, where, pool_keys)) return false;
-        if (!get_int(r, e, where, "mission", 1, 30000, &p->mission)) return false;
-        if (!get_int(r, e, where, "theatre", -100, 100, &p->theatre)) return false;
-        if (!get_int(r, e, where, "reward", 0, 100000, &p->reward)) return false;
-        n = need(r, e, where, "push");
-        if (n < 0) return false;
-        if (!json_bool(r->j, n, &p->push)) return fail(r, "%s.push: expected true or false", where);
-        // Phase 8: optional
-        p->nneeds = 0;
-        p->defends = p->recaptures = NO_SCREEN;
-        p->on_demand = false;
-        if ((n = json_get(r->j, e, "needs")) >= 0) {
-            if (json_kind(r->j, n) != JSON_ARRAY || json_len(r->j, n) > RULES_MAX_NEEDS)
-                return fail(r, "%s.needs: expected a list of at most %d building slots", where, RULES_MAX_NEEDS);
-            p->nneeds = json_len(r->j, n);
-            for (int k = 0; k < p->nneeds; k++) {
-                long v;
-                if (!json_long(r->j, json_at(r->j, n, k), &v) || v < 1 || v > cr->nbuildings)
-                    return fail(r, "%s.needs[%d]: expected a building slot from 1 to %d", where, k, cr->nbuildings);
-                p->needs[k] = (int) v;
-            }
-        }
-        if (json_get(r->j, e, "defends") >= 0 && !get_int(r, e, where, "defends", -100, 100, &p->defends)) return false;
-        if (json_get(r->j, e, "recaptures") >= 0 && !get_int(r, e, where, "recaptures", -100, 100, &p->recaptures))
-            return false;
-        if (json_get(r->j, e, "on_demand") >= 0 && !get_bool(r, e, where, "on_demand", &p->on_demand)) return false;
-        if (p->defends != NO_SCREEN && p->recaptures != NO_SCREEN)
-            return fail(r, "%s: a mission can't both defend and recapture", where);
-        if (p->recaptures != NO_SCREEN) p->on_demand = true;
-        if (p->on_demand && p->defends == NO_SCREEN && p->recaptures == NO_SCREEN)
-            return fail(r, "%s.on_demand: only for a mission that defends or recaptures a base", where);
-        if (p->push && p->on_demand) return fail(r, "%s: an on-demand operation can't be a push", where);
-        int bases[2] = { p->defends, p->recaptures };
-        for (int k = 0; k < 2; k++) {
-            if (bases[k] == NO_SCREEN) continue;
-            bool found = false;
-            for (int q = 0; q < cr->nbuildings; q++)
-                found |= cr->buildings[q].fn == BLD_BASE && cr->buildings[q].screen == bases[k];
-            if (!found) return fail(r, "%s: there's no base on screen %d (buildings)", where, bases[k]);
-        }
-        for (int k = 0; k < i; k++)
-            if (cr->pool[k].mission == p->mission)
-                return fail(r, "%s: mission %d is in the pool twice", where, p->mission);
-    }
+    if (a < 0 || !read_pool(r, a, "pool", cr) || !check_bases(r, cr)) return false;
+
+    // Phase 9: the arc. This file's top level is its first map.
+    cr->title[0] = 0;
+    if (!get_name(r, 0, "campaign", "title", cr->title, sizeof cr->title, false)) return false;
+    cr->map_index = 0;
+    cr->after_wins = cr->open_price = 0;
+    cr->start_front_line = NO_SCREEN;   // ( map 1's comes from its first base, as it always did )
+    for (int i = 0; i < cr->nbuildings && cr->start_front_line == NO_SCREEN; i++)
+        if (cr->buildings[i].fn == BLD_BASE) cr->start_front_line = cr->buildings[i].screen + 1;
+    cr->nmaps = 1;
+    cr->maps[0] = cr;
+    if (!read_expansions(r, cr)) return false;
+    for (int i = 0; i < cr->nmaps; i++) cr->maps[i]->last_map = i == cr->nmaps - 1;
     (void) m;
     return true;
 }
@@ -313,8 +440,10 @@ CampaignRules *campaign_rules_load(const char *path, char *err, size_t errlen)
         uint64_t h = 0xcbf29ce484222325ULL;
         for (size_t i = 0; i < len; i++) { h ^= (unsigned char) src[i]; h *= 0x100000001b3ULL; }
         cr->hash = h;
+        for (int i = 1; i < cr->nmaps; i++) cr->maps[i]->hash = h;
     } else {
         snprintf(err, errlen, "%s: %s", path, cr ? rerr : "out of memory");
+        for (int i = 1; cr && i < cr->nmaps; i++) free(cr->maps[i]);
         free(cr);
         cr = NULL;
     }
@@ -363,7 +492,12 @@ static CampaignBaseState base_state(const CampaignMap *m, int screen)
 
 bool rules_offerable(const CampaignRules *r, const Campaign *c, const PoolEntry *e)
 {
-    const CampaignMap *m = &c->maps[c->current_map];
+    return rules_offerable_on(r, c, c->current_map, e);
+}
+
+bool rules_offerable_on(const CampaignRules *r, const Campaign *c, int mi, const PoolEntry *e)
+{
+    const CampaignMap *m = &c->maps[mi];
     if (!rules_eligible(r, e, m->front_line)) return false;
     for (int k = 0; k < e->nneeds; k++) if (!rules_standing(m, e->needs[k])) return false;
     if (e->recaptures != NO_SCREEN) return base_state(m, e->recaptures) == BASE_DESTROYED;
@@ -417,6 +551,89 @@ void campaign_draw_offers(Campaign *c, const CampaignRules *r, uint16_t (*rnd)(u
         }
     c->noffered = n;
     for (int i = 0; i < n; i++) c->offered[i] = (int16_t) r->pool[pick[i]].mission;
+}
+
+// ------------------------------------------------------------------ arc ----
+
+const CampaignRules *rules_map(const CampaignRules *root, const char *id)
+{
+    for (int i = 0; root && id && i < root->nmaps; i++)
+        if (strcmp(root->maps[i]->map, id) == 0) return root->maps[i];
+    return NULL;
+}
+
+const CampaignRules *rules_for_mission(const CampaignRules *root, int mission)
+{
+    for (int i = 0; root && i < root->nmaps; i++)
+        if (rules_pool_entry(root->maps[i], mission)) return root->maps[i];
+    return NULL;
+}
+
+int campaign_map_index(const Campaign *c, const CampaignRules *mr)
+{
+    for (int i = 0; mr && i < c->nmaps; i++) if (strcmp(c->maps[i].id, mr->map) == 0) return i;
+    return -1;
+}
+
+const CampaignRules *rules_next_map(const CampaignRules *root, const Campaign *c)
+{
+    for (int i = 0; root && i < root->nmaps; i++)
+        if (campaign_map_index(c, root->maps[i]) < 0) return root->maps[i];
+    return NULL;
+}
+
+bool campaign_can_expand(const CampaignRules *root, const Campaign *c)
+{
+    const CampaignRules *x = rules_next_map(root, c);
+    return x && c->won >= x->after_wins && c->nmaps < CAMPAIGN_MAX_MAPS && c->state != CAMPAIGN_LOST;
+}
+
+void rules_map_init(const CampaignRules *mr, CampaignMap *m)
+{
+    memset(m, 0, sizeof *m);
+    snprintf(m->id, sizeof m->id, "%s", mr->map);
+    m->front_line = (int16_t) mr->start_front_line;
+    for (int i = 0; i < mr->nbuildings && m->nbases < CAMPAIGN_MAX_BASES; i++)
+        if (mr->buildings[i].fn == BLD_BASE && mr->buildings[i].screen != NO_SCREEN)
+            m->bases[m->nbases++] = (CampaignBase) { (int16_t) mr->buildings[i].screen, BASE_INTACT };
+    m->nbuildings = mr->nbuildings;
+}
+
+bool campaign_expand(Campaign *c, const CampaignRules *root)
+{
+    const CampaignRules *x = rules_next_map(root, c);
+    if (!campaign_can_expand(root, c) || c->funds < x->open_price) return false;
+    c->funds -= x->open_price;
+    rules_map_init(x, &c->maps[c->nmaps]);
+    c->current_map = c->nmaps++;
+    c->noffered = 0;
+    return true;
+}
+
+void campaign_world_offers(Campaign *c, const CampaignRules *root, uint16_t (*rnd)(uint16_t))
+{
+    int front = c->nmaps - 1;
+    const CampaignRules *fr = rules_map(root, c->maps[front].id);
+    if (!fr) fr = root;
+    c->current_map = front;
+    campaign_draw_offers(c, fr, rnd);
+    int cap = fr->offers + 1 < CAMPAIGN_MAX_OFFERED ? fr->offers + 1 : CAMPAIGN_MAX_OFFERED;
+    for (int i = 0; i < front && c->noffered < cap; i++) {
+        const CampaignRules *mr = rules_map(root, c->maps[i].id);
+        const CampaignMap *m = &c->maps[i];
+        for (int b = 0; mr && b < m->nbases && c->noffered < cap; b++) {
+            if (m->bases[b].state == BASE_INTACT) continue;
+            int sc = m->bases[b].screen, cand[RULES_MAX_POOL], nc = 0;
+            for (int k = 0; k < mr->npool; k++) {
+                const PoolEntry *e = &mr->pool[k];
+                bool fits = m->bases[b].state == BASE_THREATENED ? e->defends == sc : e->recaptures == sc;
+                bool dup = false;
+                for (int q = 0; q < c->noffered; q++) dup |= c->offered[q] == e->mission;
+                if (fits && !dup && rules_offerable_on(mr, c, i, e)) cand[nc++] = k;
+            }
+            if (nc > 0) c->offered[c->noffered++] = (int16_t) mr->pool[cand[rnd((uint16_t) nc)]].mission;
+        }
+    }
 }
 
 // ---------------------------------------------------------------- world ----
@@ -527,17 +744,52 @@ static bool all_bases_down(const CampaignMap *m)
     return true;
 }
 
+// Phase 9: every base on every open map (and at least one map has bases).
+static bool every_base_down(const Campaign *c)
+{
+    bool any = false;
+    for (int i = 0; i < c->nmaps; i++) {
+        if (!all_bases_down(&c->maps[i])) return false;
+        any |= c->maps[i].nbases > 0;
+    }
+    return any;
+}
+
+static EnemyTurn enemy_turn_on(Campaign *c, const CampaignRules *r, int mi, bool count, uint16_t (*rnd)(uint16_t));
+
 EnemyTurn campaign_enemy_turn(Campaign *c, const CampaignRules *r, uint16_t (*rnd)(uint16_t))
+{
+    return enemy_turn_on(c, r, c->current_map, true, rnd);
+}
+
+void campaign_world_turn(Campaign *c, const CampaignRules *root, uint16_t (*rnd)(uint16_t),
+                         EnemyTurn out[CAMPAIGN_MAX_MAPS])
+{
+    bool counted = false;
+    for (int i = 0; i < c->nmaps; i++) {
+        const CampaignRules *mr = rules_map(root, c->maps[i].id);
+        memset(&out[i], 0, sizeof out[i]);
+        out[i].threatened = NO_SCREEN;
+        out[i].front_from = out[i].front_to = c->maps[i].front_line;
+        out[i].craters_from = out[i].craters_to = c->maps[i].ncraters;
+        out[i].reinforcements = c->maps[i].reinforcements;
+        if (!mr) continue;   // ( a map the rules no longer have: it keeps still )
+        out[i] = enemy_turn_on(c, mr, i, !counted, rnd);
+        counted = true;
+    }
+}
+
+static EnemyTurn enemy_turn_on(Campaign *c, const CampaignRules *r, int mi, bool count, uint16_t (*rnd)(uint16_t))
 {
     EnemyTurn t;
     memset(&t, 0, sizeof t);
     t.threatened = NO_SCREEN;
-    CampaignMap *m = &c->maps[c->current_map];
+    CampaignMap *m = &c->maps[mi];
     t.front_from = t.front_to = m->front_line;
     t.craters_from = t.craters_to = m->ncraters;
     t.reinforcements = m->reinforcements;
     if (c->state == CAMPAIGN_LOST) return t;
-    if (c->enemy_turns < INT32_MAX) c->enemy_turns++;
+    if (count && c->enemy_turns < INT32_MAX) c->enemy_turns++;
     const EnemyRules *er = &r->enemy;
 
     // 1. A threat nobody answered: the base falls.
@@ -605,8 +857,8 @@ EnemyTurn campaign_enemy_turn(Campaign *c, const CampaignRules *r, uint16_t (*rn
     }
     t.craters_to = m->ncraters;
 
-    // 6. Every base gone: the campaign is lost.
-    if (m->nbases > 0 && all_bases_down(m)) {
+    // 6. Every base gone (Phase 9: on every map): the campaign is lost.
+    if (m->nbases > 0 && every_base_down(c)) {
         c->state = CAMPAIGN_LOST;
         t.defeat = true;
     }
@@ -664,7 +916,9 @@ Settlement campaign_settle(Campaign *c, const CampaignRules *r, const SortieRepo
         }
     }
     st.front_to = m->front_line;
-    if (c->state == CAMPAIGN_ONGOING && m->front_line >= r->victory_front_line) {
+    st.map_won = st.front_from < r->victory_front_line && m->front_line >= r->victory_front_line;
+    // Phase 9: only the last map of the arc wins the campaign
+    if (c->state == CAMPAIGN_ONGOING && m->front_line >= r->victory_front_line && r->last_map) {
         c->state = CAMPAIGN_WON;
         st.victory = true;
     }
@@ -697,6 +951,8 @@ static uint16_t sim_rnd(uint16_t n)
     return n ? (uint16_t) (s_rng % n) : 0;
 }
 
+// A fresh campaign on `r`'s map alone (Phase 9: any map of the arc, its bases
+// and front line from the rules, as campaign_expand() would open it).
 static void sim_new(Campaign *c, const CampaignRules *r)
 {
     CampaignDefaults d;
@@ -706,15 +962,13 @@ static void sim_new(Campaign *c, const CampaignRules *r)
     d.rng_play = 2;
     d.map_id = r->map;
     d.front_line = 4;
-    d.nbases = 2;
-    d.base_screens[0] = 3;
-    d.base_screens[1] = 15;
     d.nbuildings = 12;
     d.funds = r->start_funds;
     d.bombs = r->start_stock[0];
     d.missiles = r->start_stock[1];
     d.megabombs = r->start_stock[2];
     campaign_new(c, &d, NULL);
+    rules_map_init(r, &c->maps[0]);
 }
 
 // Do the offers keep the rules? Every one in the pool, eligible, no repeats,
@@ -793,13 +1047,15 @@ static bool sim_world_ok(const Campaign *c, const CampaignRules *r, int front_ma
     return true;
 }
 
-int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
+// Every check below, on one map of the arc played as if it were the whole war
+// (`r` is a copy marked last_map, so winning it wins).
+static int sim_map(const CampaignRules *r, bool (*mission_ok)(int), int *nchecks)
 {
     static Campaign c;
     char why[160];
     int failed = 0, checks = 0;
-    int ids[19];
-    for (int i = 0; i < 19; i++) ids[i] = i - 1;   // map1's screens, -1..17
+    const int *ids = r->screens;
+    const int nids = r->nscreens;
 
     // The pool names real missions, and the victory line is reachable.
     int furthest = -1000;
@@ -824,7 +1080,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         campaign_draw_offers(&c, r, sim_rnd);
         if (!sim_offers_ok(&c, r, why, sizeof why)) { printf("\nFAIL perfect: %s\n", why); failed++; break; }
         int take = sim_pick(&c, r);
-        SortieReport s = { take, 0, 60, false, { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+        SortieReport s = { take, 0, 60, false, { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
         Settlement st = campaign_settle(&c, r, &s);
         if (st.front_to != st.front_from) printf(" %d", st.front_to);
         EnemyTurn et = campaign_enemy_turn(&c, r, sim_rnd);
@@ -848,7 +1104,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             snprintf(c.pilots[0].status, sizeof c.pilots[0].status, "alive");
             alive = 0;
         }
-        SortieReport s = { c.offered[0], 2, -10, true, { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+        SortieReport s = { c.offered[0], 2, -10, true, { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
         Settlement st = campaign_settle(&c, r, &s);
         (void) st;
         campaign_enemy_turn(&c, r, sim_rnd);
@@ -872,7 +1128,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             int hate = (int) sim_rnd(4) - 1;
             SortieReport s = { take, hate, (int) sim_rnd(200) - 40, sim_rnd(3) == 0,
                                { (int16_t) sim_rnd(150), (int16_t) sim_rnd(5), (int16_t) sim_rnd(5) },
-                               rules_screens_held(&c.maps[0], ids, 19) };
+                               rules_screens_held(&c.maps[0], ids, nids) };
             campaign_settle(&c, r, &s);
             if (c.funds < 0) { printf("FAIL random %d: funds went negative\n", k); broke = 1; break; }
             if (c.maps[0].front_line < front) { printf("FAIL random %d: the front line retreated in a sortie\n", k); broke = 1; break; }
@@ -909,7 +1165,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
             campaign_draw_offers(&c, r, sim_rnd);
             int roll = (int) sim_rnd(10);
             SortieReport s = { sim_pick(&c, r), roll < 7 ? 0 : roll < 9 ? 1 : 2, 40, roll == 9,
-                               { 0 }, rules_screens_held(&c.maps[0], ids, 19) };
+                               { 0 }, rules_screens_held(&c.maps[0], ids, nids) };
             campaign_settle(&c, r, &s);
             campaign_enemy_turn(&c, r, sim_rnd);
         }
@@ -936,7 +1192,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         }
         ok &= defend != 0;
         if (!defend) printf("FAIL retake: nothing on offer defends the threatened base on screen %d\n", base);
-        SortieReport ignore = { c.offered[c.noffered - 1], 2, 0, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport ignore = { c.offered[c.noffered - 1], 2, 0, false, { 0 }, rules_screens_held(m, ids, nids) };
         if (ignore.mission == defend) ignore.mission = c.offered[0];
         campaign_settle(&c, r, &ignore);
         EnemyTurn et = campaign_enemy_turn(&c, r, sim_rnd);
@@ -956,7 +1212,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         int32_t funds = c.funds = 1000;
         m->craters[0] = (CampaignCrater) { (int16_t) base, CRATER_BLAST, 100, 150, 20 };
         m->ncraters = 1;
-        SortieReport win = { retake, 0, 80, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport win = { retake, 0, 80, false, { 0 }, rules_screens_held(m, ids, nids) };
         Settlement st = campaign_settle(&c, r, &win);
         bool back = st.recaptured == base && base_state(m, base) == BASE_INTACT &&
                     rules_standing(m, rules_base_slot(r, base)) && st.recapture_cost == r->recapture_price &&
@@ -973,7 +1229,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
         m->bases[0].state = BASE_THREATENED;
         m->reinforcements = 3;
         campaign_draw_offers(&c, r, sim_rnd);
-        SortieReport def = { sim_pick(&c, r), 0, 60, false, { 0 }, rules_screens_held(m, ids, 19) };
+        SortieReport def = { sim_pick(&c, r), 0, 60, false, { 0 }, rules_screens_held(m, ids, nids) };
         st = campaign_settle(&c, r, &def);
         et = campaign_enemy_turn(&c, r, sim_rnd);
         ok = st.relieved == base && et.nfallen == 0 && base_state(m, base) != BASE_DESTROYED;
@@ -1003,7 +1259,7 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
                     m->building_damage[r->buildings[i].slot - 1] = 1;
             m->ncraters = r->craters.max_per_map;
             for (int k = 0; k < m->ncraters; k++)
-                m->craters[k] = (CampaignCrater) { (int16_t) (k % 17), (uint8_t) (1 + k % 3), (int16_t) (k * 7 % 300),
+                m->craters[k] = (CampaignCrater) { (int16_t) (nids ? ids[k % nids] : k % 17), (uint8_t) (1 + k % 3), (int16_t) (k * 7 % 300),
                                                    (int16_t) (120 + k % 60), (int16_t) (r->craters.min_radius + k % 20) };
             int craters0 = m->ncraters;
             lost_at = 0;
@@ -1049,6 +1305,107 @@ int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
                soaks, repairs, attacks, falls, never_lost == soaks ? 0 : min_lost, max_lost, mean, never_lost);
         failed += !ok;
         checks++;
+    }
+    *nchecks += checks;
+    return failed;
+}
+
+// The arc (Phase 9): one campaign from the first map to the last. A commander
+// who wins every sortie opens each map as soon as the rules allow and pays for
+// it; winning a map that isn't the last doesn't end the war, and the last one
+// does. Then a thousand steady commanders try the same.
+static int sim_arc(const CampaignRules *root, int *nchecks)
+{
+    static Campaign c;
+    int failed = 0;
+    EnemyTurn turns[CAMPAIGN_MAX_MAPS];
+    for (int steady = 0; steady < 2; steady++) {
+        int won_arc = 0, runs = steady ? 1000 : 1;
+        for (int k = 0; k < runs; k++) {
+            sim_new(&c, root);
+            int sorties = 0;
+            bool early = false, ended_early = false;
+            int opened_at[CAMPAIGN_MAX_MAPS] = { 0 }, map_won_at[CAMPAIGN_MAX_MAPS] = { 0 };
+            while (c.state == CAMPAIGN_ONGOING && sorties < 600) {
+                const CampaignRules *nx = rules_next_map(root, &c);
+                if (nx && c.won < nx->after_wins && campaign_can_expand(root, &c)) early = true;
+                if (nx && campaign_can_expand(root, &c) && c.funds >= nx->open_price) {
+                    int before = c.won;
+                    if (!campaign_expand(&c, root)) early = true;
+                    else opened_at[c.nmaps - 1] = before;
+                }
+                campaign_world_offers(&c, root, sim_rnd);
+                if (c.noffered < 1) break;
+                const CampaignRules *mr = NULL;
+                int take = c.offered[0];
+                for (int pass = 0; pass < 3 && !mr; pass++)   // threats anywhere, then retakes, then pushes
+                    for (int i = 0; i < c.noffered && !mr; i++) {
+                        const CampaignRules *r = rules_for_mission(root, c.offered[i]);
+                        int mi = campaign_map_index(&c, r);
+                        const PoolEntry *e = r ? rules_pool_entry(r, c.offered[i]) : NULL;
+                        if (!e || mi < 0) continue;
+                        bool hit = pass == 0 ? e->defends != NO_SCREEN && base_state(&c.maps[mi], e->defends) == BASE_THREATENED
+                                 : pass == 1 ? e->recaptures != NO_SCREEN : e->push;
+                        if (hit) { mr = r; take = e->mission; }
+                    }
+                if (!mr) mr = rules_for_mission(root, take);
+                int mi = campaign_map_index(&c, mr);
+                if (mi < 0) { printf("FAIL arc: mission %d is offered from a map that isn't open\n", take); failed++; break; }
+                c.current_map = mi;
+                int roll = steady ? (int) sim_rnd(10) : 0;
+                SortieReport s = { take, roll < 7 ? 0 : roll < 9 ? 1 : 2, 40, roll == 9, { 0 },
+                                   rules_screens_held(&c.maps[mi], mr->screens, mr->nscreens) };
+                Settlement st = campaign_settle(&c, mr, &s);
+                if (st.map_won && !map_won_at[mi]) map_won_at[mi] = sorties + 1;
+                if (c.state == CAMPAIGN_WON && !mr->last_map) ended_early = true;
+                campaign_world_turn(&c, root, sim_rnd, turns);
+                sorties++;
+            }
+            won_arc += c.state == CAMPAIGN_WON;
+            if (early || ended_early) {
+                printf("FAIL arc: %s\n", early ? "a map opened before enough missions were won"
+                                                : "winning a map that isn't the last won the war");
+                failed++;
+                break;
+            }
+            if (!steady) {
+                printf("arc commander:");
+                for (int m = 0; m < c.nmaps; m++) {
+                    const CampaignRules *mr = rules_map(root, c.maps[m].id);
+                    printf(" %s", mr && mr->title[0] ? mr->title : c.maps[m].id);
+                    if (m) printf(" opened at %d wins,", opened_at[m]);
+                    printf(map_won_at[m] ? " won at sortie %d;" : " not won;", map_won_at[m]);
+                }
+                printf(" %s after %d sorties, %d maps of %d\n", campaign_state_name(c.state), sorties, c.nmaps,
+                       root->nmaps);
+                if (c.state != CAMPAIGN_WON || c.nmaps != root->nmaps) {
+                    printf("FAIL a commander who wins every sortie didn't win the arc\n");
+                    failed++;
+                }
+            }
+        }
+        if (steady) {
+            printf("steady arc commanders: %d of 1000 won the war\n", won_arc);
+            if (won_arc < 700) { printf("FAIL the arc beats a commander who wins seven sorties in ten\n"); failed++; }
+        }
+        (*nchecks)++;
+    }
+    return failed;
+}
+
+int campaign_sim(const CampaignRules *r, bool (*mission_ok)(int))
+{
+    int failed = 0, checks = 0;
+    for (int i = 0; i < r->nmaps; i++) {
+        static CampaignRules solo;
+        solo = *r->maps[i];
+        solo.last_map = true;
+        if (r->nmaps > 1) printf("== %s%s%s ==\n", solo.map, solo.title[0] ? ": " : "", solo.title);
+        failed += sim_map(&solo, mission_ok, &checks);
+    }
+    if (r->nmaps > 1) {
+        printf("== the arc ==\n");
+        failed += sim_arc(r, &checks);
     }
     printf("%s campaign sim (%d checks)\n", failed ? "FAIL" : "PASS", checks);
     return failed ? 1 : 0;
