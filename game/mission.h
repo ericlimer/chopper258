@@ -192,6 +192,10 @@ typedef struct Missions {
 // the bad node) on any error.
 Missions      *missions_load(const char *dir, char *err, size_t errlen);
 void           missions_free(Missions *ms);
+// Phase 10: the same, from `n` mission documents held as text (`label` names
+// them in errors). A generated theatre's operations come this way.
+Missions      *missions_parse(const char *label, const char *const *texts, const size_t *lens, int n,
+                              char *err, size_t errlen);
 
 const Mission *mission_by_id(const Missions *ms, int id);
 // How many missions choice `difficulty` offers, and the k-th of them (0-based).

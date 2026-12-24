@@ -140,6 +140,11 @@ typedef struct CampaignRules {
     int       nmaps;                // first map only: how many maps the arc has
     struct CampaignRules *maps[CAMPAIGN_MAX_MAPS];   // first map only: maps[0] is itself
     uint64_t  hash;                 // FNV-1a of the file's bytes
+    // Phase 10: the endless theatre. Not in data/campaign.json: generated
+    // (game/procgen.h), frozen in the save and added to the arc at its end
+    // while the campaign that owns it is loaded (rules_add_theatre).
+    bool      generated;
+    int       depth;                // which theatre of the endless war (1, 2, ...)
 } CampaignRules;
 
 // Load and validate data/campaign.json. NULL with `err` naming the node on any
@@ -172,6 +177,18 @@ bool campaign_can_expand(const CampaignRules *root, const Campaign *c);
 bool campaign_expand(Campaign *c, const CampaignRules *root);
 // A fresh CampaignMap for `mr`'s map: its bases (its "base" buildings) intact.
 void rules_map_init(const CampaignRules *mr, CampaignMap *m);
+
+// --- the endless war (Phase 10) ---------------------------------------------
+// A generated theatre's rules: one "expansions" entry as text, read by the same
+// code with the same checks, appended to the root's arc as its last map but
+// never the map that wins the war (last_map stays with the authored one). Any
+// theatre already there is dropped first: the arc holds one at a time. NULL
+// (and the arc as it was, minus the old theatre) with `err` on bad rules.
+CampaignRules *rules_add_theatre(CampaignRules *root, const char *src, size_t len, int depth,
+                                 char *err, size_t errlen);
+void           rules_drop_theatre(CampaignRules *root);
+// The theatre on the arc now, or NULL.
+const CampaignRules *rules_theatre(const CampaignRules *root);
 
 // This turn's offers for the whole campaign: the newest map's set
 // (campaign_draw_offers), then, for every older map, a defence of each base

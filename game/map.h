@@ -76,12 +76,20 @@ typedef struct {
 // names the file and the bad node.
 Map     *map_load(const char *path, char *err, size_t errlen);
 void     map_free(Map *m);
+// Phase 10: the same from a map document held in memory (`path` only names it
+// in errors). A generated map is read by exactly this, like any file.
+Map     *map_load_text(const char *path, const char *src, size_t len, char *err, size_t errlen);
 
 // Move every screen of `more` into `world` (Phase 9) and free `more`. Fails,
 // leaving `world` untouched, when a screen id or a placement tag is already in
 // the world. Placement indexes carry on from the world's, so the first map's
 // stay what they were.
 bool     map_merge(Map *world, Map *more, char *err, size_t errlen);
+
+// Phase 10: take the map called `name` back out of the world, freeing its
+// screens. Only the map merged last can go (its placements hold the highest
+// indexes); false, and nothing changes, for any other.
+bool     map_unmerge_last(Map *world, const char *name);
 
 // After the last merge: every link, branch and warp must land on a screen of
 // its own map (or, for a plain west/east link, be an open end at id±1).

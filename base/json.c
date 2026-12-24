@@ -53,6 +53,14 @@ void json_free(Json *j)
 
 static bool valid(const Json *j, int node) { return j && node >= 0 && node < j->n; }
 
+bool json_span(const Json *j, int node, const char **start, size_t *len)
+{
+    if (!valid(j, node)) return false;
+    *start = j->src + j->tok[node].start;
+    *len = (size_t) (j->tok[node].end - j->tok[node].start);
+    return true;
+}
+
 // Index of the first token after the subtree rooted at `node`.
 static int skip(const Json *j, int node)
 {

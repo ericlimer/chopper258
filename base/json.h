@@ -41,3 +41,8 @@ bool     json_bool(const Json *j, int node, bool *out);
 // (or uses a \u escape other than \u0001-\u00ff, which reads as that one byte;
 // content is ASCII, the CGA font has nothing else).
 char    *json_strdup(const Json *j, int node);
+// The node's own text in the source (an object or array with its brackets, a
+// string without its quotes), so a loader can hand a sub-document to another
+// loader as it is (Phase 10: a generated theatre inside a campaign save).
+// False for a bad node.
+bool     json_span(const Json *j, int node, const char **start, size_t *len);

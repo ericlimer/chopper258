@@ -88,6 +88,14 @@ static void fill_v3(Campaign *c, const CampaignDefaults *d)
     }
 }
 
+// Everything version 4 added: the endless war hasn't started.
+static void fill_v4(Campaign *c, const CampaignDefaults *d)
+{
+    (void) d;
+    c->depth = 0;
+    c->theatre[0] = 0;
+}
+
 void campaign_new(Campaign *c, const CampaignDefaults *d, const CampaignPilot *roster)
 {
     memset(c, 0, sizeof *c);
@@ -96,6 +104,7 @@ void campaign_new(Campaign *c, const CampaignDefaults *d, const CampaignPilot *r
     fill_v1(c, d);
     fill_v2(c, d);
     fill_v3(c, d);
+    fill_v4(c, d);
 }
 
 const char *campaign_upgrade_key(int axis)
@@ -135,8 +144,16 @@ static bool migrate_2_to_3(Campaign *c, const CampaignDefaults *d, char *err, si
     return true;
 }
 
+static bool migrate_3_to_4(Campaign *c, const CampaignDefaults *d, char *err, size_t errlen)
+{
+    (void) err; (void) errlen;
+    fill_v4(c, d);      // nobody has gone past the war yet
+    return true;
+}
+
 typedef bool (*MigrateStep)(Campaign *, const CampaignDefaults *, char *, size_t);
-static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1, migrate_1_to_2, migrate_2_to_3 };
+static const MigrateStep migrate[CAMPAIGN_VERSION] = { migrate_0_to_1, migrate_1_to_2, migrate_2_to_3,
+                                                       migrate_3_to_4 };
 
 bool campaign_migrate(Campaign *c, int from, const CampaignDefaults *d, char *err, size_t errlen)
 {
@@ -222,6 +239,8 @@ char *campaign_write(const Campaign *c, size_t *len)
     for (int i = 0; i < CAMPAIGN_UPGRADES; i++)
         put(&o, "%s \"%s\": %d", i ? "," : "", campaign_upgrade_key(i), c->upgrades[i]);
     put(&o, " },\n");
+    put(&o, "  \"endless\": { \"depth\": %d%s", (int) c->depth, c->theatre[0] ? ", \"theatre\": " : " },\n");
+    if (c->theatre[0]) put(&o, "%s },\n", c->theatre);   // ( verbatim: it is frozen )
     put(&o, "  \"offered\": [");
     for (int i = 0; i < c->noffered; i++) put(&o, "%s%d", i ? ", " : "", c->offered[i]);
     put(&o, "],\n  \"current_map\": %d,\n  \"maps\": [\n", c->current_map);
@@ -517,7 +536,29 @@ static bool read_v2_parts(Rd *r, Campaign *c)
     return true;
 }
 
-// Versions 1 to 3 (2 adds "economy" and "chopper"; 3 adds to the maps and counters).
+// Version 4: "endless": { "depth": n, "theatre": {...} }. The theatre is kept
+// as the exact text it was written as; the game reads what is inside it
+// (game/campaign_endless.h), this module only carries it.
+static bool read_v4_parts(Rd *r, Campaign *c)
+{
+    static const char *const keys[] = { "depth", "theatre", NULL };
+    int o = need(r, 0, "save", "endless");
+    if (o < 0 || !only_keys(r, o, "endless", keys)) return false;
+    if (!get_i32(r, o, "endless", "depth", 0, 10000, &c->depth)) return false;
+    int t = json_get(r->j, o, "theatre");
+    if (t < 0) return true;
+    const char *src;
+    size_t len;
+    if (json_kind(r->j, t) != JSON_OBJECT || !json_span(r->j, t, &src, &len))
+        return fail(r, "endless.theatre: expected an object");
+    if (len > CAMPAIGN_THEATRE_MAX)
+        return fail(r, "endless.theatre: %zu bytes, more than %d", len, CAMPAIGN_THEATRE_MAX);
+    memcpy(c->theatre, src, len);
+    c->theatre[len] = 0;
+    return true;
+}
+
+// Versions 1 to 4 (2 adds "economy" and "chopper"; 3 adds to the maps and counters).
 static bool read_v1(Rd *r, Campaign *c)
 {
     static const char *const keys1[] = { "version", "name", "seed", "rng", "counters", "stockpile",
@@ -525,7 +566,10 @@ static bool read_v1(Rd *r, Campaign *c)
     static const char *const keys2[] = { "version", "name", "seed", "rng", "counters", "stockpile",
                                          "economy", "chopper",
                                          "offered", "current_map", "maps", "pilots", NULL };
-    const char *const *keys = r->version >= 2 ? keys2 : keys1;
+    static const char *const keys4[] = { "version", "name", "seed", "rng", "counters", "stockpile",
+                                         "economy", "chopper", "endless",
+                                         "offered", "current_map", "maps", "pilots", NULL };
+    const char *const *keys = r->version >= 4 ? keys4 : r->version >= 2 ? keys2 : keys1;
     static const char *const rng_keys[] = { "world", "play", NULL };
     static const char *const cnt_keys2[] = { "sorties", "survived", "score", NULL };
     static const char *const cnt_keys3[] = { "sorties", "survived", "score", "enemy_turns", NULL };
@@ -583,7 +627,7 @@ static bool read_v1(Rd *r, Campaign *c)
         return fail(r, "pilots: expected exactly %d pilots", CAMPAIGN_PILOTS);
     for (int i = 0; i < CAMPAIGN_PILOTS; i++)
         if (!read_pilot(r, json_at(r->j, a, i), i, &c->pilots[i])) return false;
-    return r->version < 2 || read_v2_parts(r, c);
+    return (r->version < 2 || read_v2_parts(r, c)) && (r->version < 4 || read_v4_parts(r, c));
 }
 
 bool campaign_read(const char *text, size_t len, const CampaignDefaults *d,
@@ -621,7 +665,8 @@ bool campaign_equal(const Campaign *a, const Campaign *b)
         a->megabombs != b->megabombs || a->noffered != b->noffered ||
         a->current_map != b->current_map || a->nmaps != b->nmaps ||
         a->funds != b->funds || a->won != b->won || a->state != b->state || a->enemy_turns != b->enemy_turns ||
-        memcmp(a->upgrades, b->upgrades, sizeof a->upgrades))
+        memcmp(a->upgrades, b->upgrades, sizeof a->upgrades) ||
+        a->depth != b->depth || strcmp(a->theatre, b->theatre))
         return false;
     if (memcmp(a->offered, b->offered, (size_t) a->noffered * sizeof a->offered[0])) return false;
     for (int i = 0; i < a->nmaps; i++) {
@@ -711,6 +756,15 @@ static void t_campaign(Campaign *c)
     c->state = (CampaignState) t_range(0, 2);
     for (int i = 0; i < CAMPAIGN_UPGRADES; i++) c->upgrades[i] = (int16_t) t_range(0, CAMPAIGN_UPGRADE_MAX);
     c->enemy_turns = (int32_t) t_range(0, INT32_MAX);
+    c->depth = (int32_t) t_range(0, 10000);
+    if (t_range(0, 1)) {   // ( a theatre is carried, never read here: any object will do )
+        int n = (int) t_range(0, 40);
+        size_t at = (size_t) snprintf(c->theatre, sizeof c->theatre, "{\"n\": [");
+        for (int k = 0; k < n; k++)
+            at += (size_t) snprintf(c->theatre + at, sizeof c->theatre - at, "%s{\"x\": %ld}", k ? ", " : "",
+                                    t_range(INT16_MIN, INT16_MAX));
+        snprintf(c->theatre + at, sizeof c->theatre - at, "]}");
+    }
     c->nmaps = (int) t_range(1, CAMPAIGN_MAX_MAPS);
     c->current_map = (int) t_range(0, c->nmaps - 1);
     for (int i = 0; i < c->nmaps; i++) {

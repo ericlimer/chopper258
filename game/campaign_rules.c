@@ -277,57 +277,110 @@ static bool get_name(Rd *r, int obj, const char *where, const char *key, char *o
     return true;
 }
 
-// "expansions": the maps after the first (Phase 9). Each is the first map's
-// rules with its own map, buildings, pool and lines.
-static bool read_expansions(Rd *r, CampaignRules *cr)
+// One map after the first (Phase 9): the first map's rules with its own map,
+// buildings, pool and lines. Appended to the root's arc (and owned by it from
+// then on, even on failure).
+static bool read_expansion(Rd *r, CampaignRules *cr, int o, const char *where, CampaignRules **out)
 {
     static const char *const xkeys[] = { "map", "title", "after_wins", "price", "front_line",
                                          "victory_front_line", "buildings", "pool", "enemy", NULL };
+    if (!only_keys(r, o, where, xkeys)) return false;
+    if (cr->nmaps >= CAMPAIGN_MAX_MAPS) return fail(r, "%s: an arc holds at most %d maps", where, CAMPAIGN_MAX_MAPS);
+    CampaignRules *x = malloc(sizeof *x);
+    if (!x) return fail(r, "out of memory");
+    *x = *cr;
+    x->nmaps = 0;
+    x->generated = false;
+    x->depth = 0;
+    cr->maps[cr->nmaps++] = x;   // ( owned by the root from here, even on failure )
+    *out = x;
+    x->map_index = cr->nmaps - 1;
+    x->title[0] = 0;
+    if (!get_name(r, o, where, "map", x->map, sizeof x->map, true)) return false;
+    for (int k = 0; k < cr->nmaps - 1; k++)
+        if (strcmp(cr->maps[k]->map, x->map) == 0) return fail(r, "%s.map: \"%s\" is in the arc twice", where, x->map);
+    if (!get_name(r, o, where, "title", x->title, sizeof x->title, false)) return false;
+    if (!get_int(r, o, where, "after_wins", 0, 10000, &x->after_wins)) return false;
+    if (!get_int(r, o, where, "price", 0, 1000000, &x->open_price)) return false;
+    if (!get_int(r, o, where, "front_line", -100, 100, &x->start_front_line)) return false;
+    if (!get_int(r, o, where, "victory_front_line", -100, 100, &x->victory_front_line)) return false;
+    int n = need(r, o, where, "buildings");
+    char w2[64];
+    snprintf(w2, sizeof w2, "%s.buildings", where);
+    if (n < 0 || !read_buildings(r, n, w2, x, true)) return false;
+    snprintf(w2, sizeof w2, "%s.pool", where);
+    n = need(r, o, where, "pool");
+    if (n < 0 || !read_pool(r, n, w2, x)) return false;
+    if ((n = json_get(r->j, o, "enemy")) >= 0) {
+        snprintf(w2, sizeof w2, "%s.enemy", where);
+        if (!read_enemy(r, n, w2, &x->enemy)) return false;
+    }
+    for (int k = 0; k < cr->nmaps - 1; k++)
+        for (int q = 0; q < x->npool; q++)
+            if (rules_pool_entry(cr->maps[k], x->pool[q].mission))
+                return fail(r, "%s.pool: mission %d is already in %s's pool", where, x->pool[q].mission,
+                            cr->maps[k]->map);
+    return true;
+}
+
+// "expansions": the maps after the first (Phase 9).
+static bool read_expansions(Rd *r, CampaignRules *cr)
+{
     int a = json_get(r->j, 0, "expansions");
     if (a < 0) return true;
-    if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_MAPS - 1)
-        return fail(r, "campaign.expansions: expected a list of at most %d maps", CAMPAIGN_MAX_MAPS - 1);
+    if (json_kind(r->j, a) != JSON_ARRAY || json_len(r->j, a) > CAMPAIGN_MAX_MAPS - 2)
+        return fail(r, "campaign.expansions: expected a list of at most %d maps (one more is kept for the "
+                    "endless theatre)", CAMPAIGN_MAX_MAPS - 2);
     int prev_wins = 0;
     for (int i = 0; i < json_len(r->j, a); i++) {
         char where[40];
         snprintf(where, sizeof where, "expansions[%d]", i);
-        int o = json_at(r->j, a, i);
-        if (!only_keys(r, o, where, xkeys)) return false;
-        CampaignRules *x = malloc(sizeof *x);
-        if (!x) return fail(r, "out of memory");
-        *x = *cr;
-        x->nmaps = 0;
-        cr->maps[cr->nmaps++] = x;   // ( owned by the root from here, even on failure )
-        x->map_index = i + 1;
-        x->title[0] = 0;
-        if (!get_name(r, o, where, "map", x->map, sizeof x->map, true)) return false;
-        for (int k = 0; k < cr->nmaps - 1; k++)
-            if (strcmp(cr->maps[k]->map, x->map) == 0) return fail(r, "%s.map: \"%s\" is in the arc twice", where, x->map);
-        if (!get_name(r, o, where, "title", x->title, sizeof x->title, false)) return false;
-        if (!get_int(r, o, where, "after_wins", 0, 10000, &x->after_wins)) return false;
+        CampaignRules *x = NULL;
+        if (!read_expansion(r, cr, json_at(r->j, a, i), where, &x)) return false;
         if (x->after_wins < prev_wins) return fail(r, "%s.after_wins: the maps open in order (at least %d)", where, prev_wins);
         prev_wins = x->after_wins;
-        if (!get_int(r, o, where, "price", 0, 1000000, &x->open_price)) return false;
-        if (!get_int(r, o, where, "front_line", -100, 100, &x->start_front_line)) return false;
-        if (!get_int(r, o, where, "victory_front_line", -100, 100, &x->victory_front_line)) return false;
-        int n = need(r, o, where, "buildings");
-        char w2[64];
-        snprintf(w2, sizeof w2, "%s.buildings", where);
-        if (n < 0 || !read_buildings(r, n, w2, x, true)) return false;
-        snprintf(w2, sizeof w2, "%s.pool", where);
-        n = need(r, o, where, "pool");
-        if (n < 0 || !read_pool(r, n, w2, x)) return false;
-        if ((n = json_get(r->j, o, "enemy")) >= 0) {
-            snprintf(w2, sizeof w2, "%s.enemy", where);
-            if (!read_enemy(r, n, w2, &x->enemy)) return false;
-        }
-        for (int k = 0; k < cr->nmaps - 1; k++)
-            for (int q = 0; q < x->npool; q++)
-                if (rules_pool_entry(cr->maps[k], x->pool[q].mission))
-                    return fail(r, "%s.pool: mission %d is already in %s's pool", where, x->pool[q].mission,
-                                cr->maps[k]->map);
     }
     return true;
+}
+
+// Phase 10: a generated theatre's rules, an "expansions" entry held as text.
+CampaignRules *rules_add_theatre(CampaignRules *root, const char *src, size_t len, int depth,
+                                 char *err, size_t errlen)
+{
+    rules_drop_theatre(root);
+    char jerr[128];
+    Json *j = json_parse(src, len, jerr, sizeof jerr);
+    if (!j) { snprintf(err, errlen, "theatre: %s", jerr); return NULL; }
+    char rerr[256] = "";
+    Rd r = { j, rerr, sizeof rerr };
+    CampaignRules *x = NULL;
+    // ( the root's own fields are what an expansion copies: keep the last map's
+    //   flag off the copy, then put it back )
+    bool ok = read_expansion(&r, root, 0, "theatre", &x);
+    json_free(j);
+    if (!ok) {
+        snprintf(err, errlen, "%s", rerr);
+        if (x) { root->nmaps--; free(x); }
+        return NULL;
+    }
+    x->generated = true;
+    x->depth = depth;
+    x->last_map = false;
+    x->hash = root->hash;
+    return x;
+}
+
+void rules_drop_theatre(CampaignRules *root)
+{
+    if (root->nmaps > 1 && root->maps[root->nmaps - 1]->generated) {
+        free(root->maps[root->nmaps - 1]);
+        root->maps[--root->nmaps] = NULL;
+    }
+}
+
+const CampaignRules *rules_theatre(const CampaignRules *root)
+{
+    return root && root->nmaps > 1 && root->maps[root->nmaps - 1]->generated ? root->maps[root->nmaps - 1] : NULL;
 }
 
 static bool read_rules(Rd *r, CampaignRules *cr)

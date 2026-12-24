@@ -33,7 +33,9 @@
 // 2: Phase 7's campaign layer: funds, missions won, won/lost, chopper upgrades.
 // 3: Phase 8's living world: craters as [screen, kind, x, y, r], threatened
 //    bases, enemy reinforcements, player emplacements, the enemy's turn count.
-#define CAMPAIGN_VERSION        3
+// 4: Phase 10's endless war: how deep it has gone, and the generated theatre
+//    it is being fought in, frozen as the text it was generated as.
+#define CAMPAIGN_VERSION        4
 
 #define CAMPAIGN_UPGRADES       3     // armor, capacity, engine (game/vehicle.h's UpgradeAxis)
 #define CAMPAIGN_UPGRADE_MAX    3
@@ -46,6 +48,7 @@
 #define CAMPAIGN_MAX_OFFERED    8
 #define CAMPAIGN_MAX_DEFENSES   8     // per map: emplacements the player built
 #define CAMPAIGN_MAX_REINFORCE  99    // per map: enemy reinforcements massing
+#define CAMPAIGN_THEATRE_MAX    65535 // the frozen theatre's text, in bytes (version 4)
 
 #define CAMPAIGN_NAME_MAX       20    // campaign name, in bytes
 #define CAMPAIGN_ID_MAX         32    // map id
@@ -115,6 +118,12 @@ typedef struct {
     CampaignState state;
     int16_t       upgrades[CAMPAIGN_UPGRADES];     // chopper upgrade levels, 0..3
     int32_t       enemy_turns;           // turns the enemy has taken (version 3)
+    int32_t       depth;                 // endless theatres opened so far (version 4)
+    // The generated theatre being fought now, exactly as game/procgen.h wrote
+    // it: one JSON object holding a map file, its rules and its operations.
+    // Empty when there is none. Frozen: it is never generated again, so the
+    // map stays the map the commander learned (VISION §3).
+    char          theatre[CAMPAIGN_THEATRE_MAX + 1];
     int           current_map;           // index into maps
     int           nmaps;
     CampaignMap   maps[CAMPAIGN_MAX_MAPS];

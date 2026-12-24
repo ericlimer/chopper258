@@ -102,6 +102,39 @@ TerrainModel *terrain_model_derive(const Map *m)
     return t;
 }
 
+bool terrain_model_sync(TerrainModel *t)
+{
+    int n = map_screen_count(t->map);
+    TerrainScreen *next = calloc((size_t) (n ? n : 1), sizeof *next);
+    if (!next) return false;
+    FrameBuffer saved_fb = fb;
+    GraphicsState saved_gs;
+    bool drew = false;
+    for (int i = 0; i < n; i++) {
+        int id = map_screen_id(t->map, i);
+        const TerrainScreen *old = NULL;
+        for (int k = 0; k < t->nscreens && !old; k++) if (t->screens[k].id == id) old = &t->screens[k];
+        if (old) { next[i] = *old; continue; }
+        if (!drew) { graphics_state_get(&saved_gs); drew = true; }
+        next[i].id = id;
+        settextstyle(0, 0, 0);
+        setcolor(0);
+        setfillstyle(1, 1);
+        moveto(0, 0);
+        cleardevice();
+        map_draw_terrain(t->map, id);
+        scan(&next[i]);
+    }
+    if (drew) {
+        fb = saved_fb;
+        graphics_state_set(&saved_gs);
+    }
+    free(t->screens);
+    t->screens = next;
+    t->nscreens = n;
+    return true;
+}
+
 void terrain_model_free(TerrainModel *t)
 {
     if (!t) return;

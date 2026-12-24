@@ -1,0 +1,32 @@
+{
+  "version": 4,
+  "name": "No craters",
+  "seed": "9e3779b97f4a7c17",
+  "rng": { "world": "9e3779b97f4a7c17", "play": "c2b2ae3d27d4eb4d" },
+  "counters": { "sorties": 0, "survived": 0, "score": 0, "enemy_turns": 0 },
+  "stockpile": { "bombs": 600, "missiles": 20, "megabombs": 20 },
+  "economy": { "funds": 300, "won": 0, "state": "ongoing" },
+  "chopper": { "armor": 0, "capacity": 0, "engine": 0 },
+  "endless": { "depth": 0 },
+  "offered": [],
+  "current_map": 0,
+  "maps": [
+    {
+      "id": "map1",
+      "front_line": 4,
+      "bases": [ { "screen": 3, "state": "intact" }, { "screen": 15, "state": "intact" } ],
+      "buildings": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "reinforcements": 0,
+      "defenses": [],
+      "craters": []
+    }
+  ],
+  "pilots": [
+    { "name": "Mark Currie", "rank": "General", "status": "retired", "missions": 8, "score": 1874, "dmg": 9e+01 },
+    { "name": "Gef", "rank": "2nd Liut.", "status": "dead", "missions": 3, "score": 312, "dmg": 24.3 },
+    { "name": "The Rookie", "rank": "Private", "status": "alive", "missions": 1, "score": 1, "dmg": 0 },
+    { "name": "Use arrow keys", "rank": "Private", "status": "missing", "missions": 1, "score": 0, "dmg": 0 },
+    { "name": "Mark Currie", "rank": "General", "status": "retired", "missions": 8, "score": 2075, "dmg": 235 },
+    { "name": "F1 = Make new", "rank": "Private", "status": "alive", "missions": 1, "score": 97, "dmg": 23.1 }
+  ]
+}
