@@ -10,6 +10,8 @@
 #include <assert.h>
 #include <ctype.h>
 #include <stdint.h>
+#include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -328,7 +330,8 @@ void ToggleMouse();
 // Terrain is data now (data/maps/map1.json, Phase 2). The map is loaded by the
 // entry point before gamecode() runs and handed over with game_set_map().
 static const Map *world_map;
-void game_set_map(const Map *m) { world_map = m; }
+static Map *world_map_rw;      // ( Phase 10: the same world, for merging a generated theatre in )
+void game_set_map(Map *m) { world_map = world_map_rw = m; }
 // Phase 9: the map this sortie set off on (map_owner; 0 = map 1, in every golden)
 // and the weather of the screen being flown. Neither is sim state of its own:
 // both follow from onscreen.
@@ -337,7 +340,8 @@ static int16_t weather_wind;   // hundredths of a pixel a tick
 // The semantic terrain model (Phase 3) is derived from the map at startup, also
 // by the entry point. Queries supplement getpixel() collision, never replace it.
 static const TerrainModel *world_terrain;
-void game_set_terrain(const TerrainModel *t) { world_terrain = t; }
+static TerrainModel *world_terrain_rw;   // ( Phase 10: re-derived when a theatre comes or goes )
+void game_set_terrain(TerrainModel *t) { world_terrain = world_terrain_rw = t; }
 static bool PlacedDead(const char *tag);        // game/entity_game.h (Phase 9)
 static int16_t CampaignHomeScreen(void);        // game/campaign_world.h (Phase 9)
 #include "mission_game.h"
@@ -355,6 +359,7 @@ static int16_t CampaignHomeScreen(void);        // game/campaign_world.h (Phase 
 #include "campaign_game.h"
 #include "campaign_hub.h"      // ( Phase 7: COMMAND, outfitting, the ledger )
 #include "campaign_world.h"    // ( Phase 8: the living world in flight )
+#include "campaign_endless.h"  // ( Phase 10: generated theatres, the endless war )
 
 static void terrain_snapshot_draw(int16_t id) { map_draw_terrain(world_map, id); }
 #include "terrain_dump.h"
@@ -2492,3 +2497,4 @@ void* gamecode(void *arg)
 #include "entity_selftest.h"   // ( --entity-selftest: headless checks, Phase 4 )
 #include "world_selftest.h"    // ( --world-selftest: later maps, Phase 9 )
 #include "mission_selftest.h"  // ( --mission-selftest: the missions against the code they replaced, Phase 5 )
+#include "procgen_selftest.h"  // ( --procgen-selftest: generated theatres, Phase 10 )

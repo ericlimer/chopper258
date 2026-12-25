@@ -74,32 +74,45 @@ TerrainModel *terrain_model_derive(const Map *m)
     if (!t) return NULL;
     t->map = m;
     t->front = INT_MAX;
-    t->nscreens = map_screen_count(m);
-    t->screens = calloc((size_t) (t->nscreens ? t->nscreens : 1), sizeof *t->screens);
-    if (!t->screens) { free(t); return NULL; }
+    if (!terrain_model_sync(t)) { free(t); return NULL; }   // ( every screen is new )
+    return t;
+}
 
-    // Draw offscreen: keep the framebuffer and the leaky graphics state, draw
-    // each screen from the state Doscreen() starts terrain in, then put it all
-    // back byte for byte.
+// Draw offscreen: keep the framebuffer and the leaky graphics state, draw each
+// screen the model doesn't have yet from the state Doscreen() starts terrain
+// in, then put it all back byte for byte. Screens it has are kept, screens the
+// map no longer has are dropped.
+bool terrain_model_sync(TerrainModel *t)
+{
+    int n = map_screen_count(t->map);
+    TerrainScreen *next = calloc((size_t) (n ? n : 1), sizeof *next);
+    if (!next) return false;
     FrameBuffer saved_fb = fb;
     GraphicsState saved_gs;
-    graphics_state_get(&saved_gs);
-
-    for (int i = 0; i < t->nscreens; i++) {
-        TerrainScreen *s = &t->screens[i];
-        s->id = map_screen_id(m, i);
+    bool drew = false;
+    for (int i = 0; i < n; i++) {
+        int id = map_screen_id(t->map, i);
+        const TerrainScreen *old = NULL;
+        for (int k = 0; k < t->nscreens && !old; k++) if (t->screens[k].id == id) old = &t->screens[k];
+        if (old) { next[i] = *old; continue; }
+        if (!drew) { graphics_state_get(&saved_gs); drew = true; }
+        next[i].id = id;
         settextstyle(0, 0, 0);
         setcolor(0);
         setfillstyle(1, 1);
         moveto(0, 0);
         cleardevice();
-        map_draw_terrain(m, s->id);
-        scan(s);
+        map_draw_terrain(t->map, id);
+        scan(&next[i]);
     }
-
-    fb = saved_fb;
-    graphics_state_set(&saved_gs);
-    return t;
+    if (drew) {
+        fb = saved_fb;
+        graphics_state_set(&saved_gs);
+    }
+    free(t->screens);
+    t->screens = next;
+    t->nscreens = n;
+    return true;
 }
 
 void terrain_model_free(TerrainModel *t)
@@ -126,6 +139,14 @@ int terrain_height(const TerrainModel *t, int screen, int x)
     const TerrainScreen *s = find(t, screen);
     if (!s || x < 0 || x >= TERRAIN_W) return TERRAIN_NO_GROUND;
     return s->ground[x];
+}
+
+int terrain_sky(const TerrainModel *t, int screen, int x)
+{
+    const TerrainScreen *s = find(t, screen);
+    if (!s || x < 0 || x >= TERRAIN_W) return TERRAIN_H;
+    for (int y = 0; y < TERRAIN_H; y++) if (mask_get(s, x, y)) return y;
+    return TERRAIN_H;
 }
 
 bool terrain_solid(const TerrainModel *t, int screen, int x, int y)

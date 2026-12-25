@@ -411,10 +411,17 @@ Map *map_load(const char *path, char *errbuf, size_t errlen)
     size_t len = 0;
     char *src = read_file(path, &len);
     if (!src) { fail(&e, "cannot read map file"); return NULL; }
+    Map *m = map_load_text(path, src, len, errbuf, errlen);
+    free(src);
+    return m;
+}
 
+Map *map_load_text(const char *path, const char *src, size_t len, char *errbuf, size_t errlen)
+{
+    Err e = { path, errbuf, errlen };
     char jerr[128];
     Json *j = json_parse(src, len, jerr, sizeof jerr);
-    if (!j) { fail(&e, "%s", jerr); free(src); return NULL; }
+    if (!j) { fail(&e, "%s", jerr); return NULL; }
 
     Map *m = calloc(1, sizeof *m);
     bool ok = m != NULL;
@@ -454,27 +461,27 @@ Map *map_load(const char *path, char *errbuf, size_t errlen)
     }
     if (ok) m->file_hash = harness_fnv(harness_fnv_init(), src, len);
     json_free(j);
-    free(src);
     if (!ok) { map_free(m); return NULL; }
     return m;
+}
+
+// Everything one screen owns.
+static void screen_free(MapScreen *s)
+{
+    for (int k = 0; k < s->nops; k++) free(s->ops[k].text);
+    free(s->ops);
+    for (int w = 0; w < s->nwater; w++) free(s->water[w].pts);
+    free(s->water);
+    free(s->pads);
+    for (int k = 0; k < s->nents; k++) { free(s->ents[k].kind); free(s->ents[k].tag); }
+    free(s->ents);
+    free(s->warps);
 }
 
 void map_free(Map *m)
 {
     if (!m) return;
-    for (int i = 0; i < m->nscreens; i++) {
-        for (int k = 0; k < m->screens[i].nops; k++) free(m->screens[i].ops[k].text);
-        free(m->screens[i].ops);
-        for (int w = 0; w < m->screens[i].nwater; w++) free(m->screens[i].water[w].pts);
-        free(m->screens[i].water);
-        free(m->screens[i].pads);
-        for (int k = 0; k < m->screens[i].nents; k++) {
-            free(m->screens[i].ents[k].kind);
-            free(m->screens[i].ents[k].tag);
-        }
-        free(m->screens[i].ents);
-        free(m->screens[i].warps);
-    }
+    for (int i = 0; i < m->nscreens; i++) screen_free(&m->screens[i]);
     for (int k = 0; k < m->nnames; k++) free(m->names[k]);
     free(m->screens);
     free(m);
@@ -522,6 +529,24 @@ bool map_merge(Map *world, Map *more, char *errbuf, size_t errlen)
     world->nents += more->nents;
     free(more->screens);
     free(more);
+    return true;
+}
+
+bool map_unmerge_last(Map *world, const char *name)
+{
+    if (!world || world->nnames < 2 || strcmp(world->names[world->nnames - 1], name) != 0) return false;
+    int owner = world->nnames - 1, kept = 0, gone = 0;
+    for (int i = 0; i < world->nscreens; i++) {
+        MapScreen *s = &world->screens[i];
+        if (s->owner != owner) { world->screens[kept++] = *s; continue; }
+        gone += s->nents;
+        screen_free(s);
+    }
+    world->nscreens = kept;
+    world->nents -= gone;   // ( merged last, so its placements had the highest indexes )
+    free(world->names[owner]);
+    world->names[owner] = NULL;
+    world->nnames--;
     return true;
 }
 

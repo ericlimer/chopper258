@@ -9,8 +9,9 @@
 #  2. The fixtures in tests/campaign/ are canonical (they read back as written),
 #     and older saves migrate to the current version exactly as their .expected
 #     files say: version 0 (the old pilots.txt roster, as JSON), version 1
-#     (Phase 6's save, before the economy) and version 2 (Phase 7's, before the
-#     living world: its rectangle craters read as bomb craters).
+#     (Phase 6's save, before the economy), version 2 (Phase 7's, before the
+#     living world: its rectangle craters read as bomb craters) and version 3
+#     (Phase 8's, before the endless war).
 #  3. Bad saves are refused with a message, not guessed at.
 #  4. A save with no craters and one with the crater cap both play: picked at
 #     the CAMPAIGNS screen, each flies a sortie from COMMAND (Phase 7) that
@@ -65,7 +66,7 @@ for f in zero-craters max-craters; do
     cmp -s "$tmp/out" "$fx/$f.json" || { diff "$fx/$f.json" "$tmp/out" >"$tmp/log"; fail "$f.json isn't canonical"; }
 done
 [ "$(grep -c '^        \[' "$fx/max-craters.json")" = 200 ] || fail "max-craters.json doesn't have 200 craters"
-for v in v0 v1 v2; do
+for v in v0 v1 v2 v3; do
     check "$fx/$v.json" >"$tmp/out" 2>"$tmp/log" || fail "a $v save doesn't load through the migration"
     diff -u "$fx/$v.expected" "$tmp/out" >"$tmp/log" || fail "the $v migration changed (diff above)"
 done
@@ -77,7 +78,10 @@ refuse() {   # <what it should say> <sed expression>
     if check "$tmp/bad.json" >/dev/null 2>"$tmp/log"; then fail "accepted a save with $1"; fi
     grep -q "$1" "$tmp/log" || fail "refused, but without saying \"$1\""
 }
-refuse 'newer chopper258'       's/"version": 3/"version": 4/'
+refuse 'newer chopper258'       's/"version": 4/"version": 5/'
+refuse 'endless.depth'          's/"depth": 0/"depth": -1/'
+refuse 'endless.theatre'        's/"depth": 0 }/"depth": 1, "theatre": [] }/'
+refuse 'missing "endless"'      '/"endless"/d'
 refuse '"ongoing", "won" or "lost"' 's/"state": "ongoing"/"state": "winning"/'
 refuse 'from 0 to 3'            's/"engine": 0/"engine": 4/'
 refuse 'missing "economy"'      '/"economy"/d'
@@ -163,7 +167,7 @@ ok
 fresh
 cp "$fx/v0.json" "$saves/campaign1.json"
 play --no-session --feed "$tmp/quit.feed" || fail "playing a version-0 save exited non-zero"
-grep -q '"version": 3,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
+grep -q '"version": 4,' "$saves/campaign1.json" || fail "the version-0 save wasn't updated"
 cmp -s "$fx/v0.json" "$saves/campaign1.json.v0" || fail "the version-0 save wasn't kept"
 cp "$saves/campaign1.json.v0" "$tmp/kept"
 play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-zero"
@@ -334,7 +338,7 @@ grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the Kettl
 grep -q '"economy": { "funds": 715, "won": 6' "$saves/campaign1.json" || fail "the Kettle sortie didn't settle on map 2"
 ok
 
-# 13. Esc on the screens after a sortie is Space, not quit (#23). The same
+# 14. Esc on the screens after a sortie is Space, not quit (#23). The same
 #     aborted sortie as 4, with Esc at the results, the General and the stats:
 #     the sortie is still counted and the Rookie still dead. (Esc used to
 #     halt() there, before anything was saved, so he came back alive.)
@@ -348,4 +352,4 @@ pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "mission
     || fail "Esc after the sortie: the Rookie came back alive"
 ok
 
-echo "PASS campaign ($checks checks: 1000 round trips, 15 bad saves and 5 bad rule sets refused)"
+echo "PASS campaign ($checks checks: 1000 round trips, 18 bad saves and 5 bad rule sets refused)"

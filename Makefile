@@ -38,6 +38,7 @@ bin/game/campaign.c.o: game/campaign.c game/campaign.h game/crater.h base/json.h
 bin/game/vehicle.c.o: game/vehicle.c game/vehicle.h
 bin/game/campaign_rules.c.o: game/campaign_rules.c game/campaign_rules.h game/campaign.h game/crater.h base/json.h
 bin/base/sound_arbiter.c.o: base/sound_arbiter.c base/sound_arbiter.h base/turbo.h
+bin/game/procgen.c.o: game/procgen.c game/procgen.h base/json.h
 bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h \
 	 game/people.h game/bombs.h game/building.h game/explode.h \
 	 game/missiona.h game/title.h game/map.h game/terrain_dump.h game/missions.h \
@@ -45,9 +46,9 @@ bin/game/chopper2.c.o: game/chopper2.c base/turbo.h game/mouse.h game/vehicles.h
 	 game/entity.h game/entity_def.h game/entity_game.h game/entity_selftest.h game/world_selftest.h base/sound_arbiter.h \
 	 game/mission.h game/mission_game.h game/mission_selftest.h tests/legacy/missions_legacy.h \
 	 game/campaign.h game/campaign_game.h game/vehicle.h game/campaign_rules.h game/campaign_hub.h \
-	 game/crater.h game/campaign_world.h
+	 game/crater.h game/campaign_world.h game/procgen.h game/campaign_endless.h game/procgen_selftest.h
 bin/exe/chopper258.c.o: exe/chopper258.c base/shared.h base/sdl.h base/harness.h base/turbo.h game/map.h game/terrain_model.h \
-	game/entity.h game/entity_def.h game/mission.h game/campaign.h game/campaign_rules.h \
+	game/entity.h game/entity_def.h game/mission.h game/campaign.h game/campaign_rules.h game/procgen.h \
 	base/input.h base/sound.h base/render.h
 
 bin/chopper258: bin/exe/chopper258.c.o \
@@ -68,6 +69,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 			    bin/game/campaign.c.o \
 			    bin/game/vehicle.c.o \
 			    bin/game/campaign_rules.c.o \
+			    bin/game/procgen.c.o \
 			    bin/base/sound_arbiter.c.o \
 				bin/base/font.c.o
 	gcc $(CFLAGS) $^ -o $@ $(LDFLAGS)
@@ -85,7 +87,7 @@ bin/chopper258: bin/exe/chopper258.c.o \
 SRCS := exe/chopper258.c base/input.c base/sound.c base/render.c \
         game/chopper2.c base/turbo.c base/harness.c base/textbox.c base/font.c \
         base/json.c game/map.c game/terrain_model.c game/terrain_model_dump.c \
-        game/entity.c game/entity_def.c game/mission.c game/campaign.c game/vehicle.c game/campaign_rules.c base/sound_arbiter.c
+        game/entity.c game/entity_def.c game/mission.c game/campaign.c game/vehicle.c game/campaign_rules.c game/procgen.c base/sound_arbiter.c
 
 ASAN_BIN   := bin/chopper258-asan
 ASAN_FLAGS := -Wno-format -g -O1 -fno-strict-aliasing -std=gnu99 \
@@ -101,6 +103,7 @@ test: all
 	@BIN=./bin/chopper258 bash tests/world.sh
 	@BIN=./bin/chopper258 bash tests/missions.sh
 	@BIN=./bin/chopper258 bash tests/campaign.sh
+	@BIN=./bin/chopper258 bash tests/procgen.sh
 	@BIN=./bin/chopper258 bash tests/pilots.sh
 
 # Most of the game is headers #included into chopper2.c, so the one-shot ASan
@@ -118,6 +121,7 @@ asan: $(ASAN_BIN)
 	@BIN=$(ASAN_BIN) bash tests/world.sh
 	@BIN=$(ASAN_BIN) bash tests/missions.sh
 	@BIN=$(ASAN_BIN) bash tests/campaign.sh
+	@BIN=$(ASAN_BIN) bash tests/procgen.sh
 	@BIN=$(ASAN_BIN) bash tests/pilots.sh
 
 # Record a golden by playing the game. Usage:

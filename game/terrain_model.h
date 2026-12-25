@@ -37,12 +37,20 @@ typedef struct TerrainModel TerrainModel;
 TerrainModel *terrain_model_derive(const Map *m);
 const Map    *terrain_map(const TerrainModel *t);   // the map it was derived from
 void          terrain_model_free(TerrainModel *t);
+// Phase 10: the map grew or shrank (a generated map merged in or taken out):
+// derive the screens that are new, drop the ones that are gone, keep the rest
+// exactly as they were. False (and nothing changes) when out of memory.
+bool          terrain_model_sync(TerrainModel *t);
 
 // y of the ground surface in column x: the first solid pixel under the lowest
 // stretch of open air a chopper fits in. Floating things above that (text,
 // cave ceilings) are not ground. TERRAIN_NO_GROUND when the column has no
 // ground, x is off screen, or the screen isn't in the map.
 int  terrain_height(const TerrainModel *t, int screen, int x);
+
+// Phase 10: the highest solid row in column x (TERRAIN_H when the column is
+// all sky): how far down the open sky reaches, cave ceilings and all.
+int  terrain_sky(const TerrainModel *t, int screen, int x);
 
 // The solidity mask: was (x, y) drawn by the terrain ops?
 bool terrain_solid(const TerrainModel *t, int screen, int x, int y);

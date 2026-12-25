@@ -44,6 +44,8 @@ static const EntityDef *KindDef(const Entity *e) { return entity_def(entity_defs
 // ( Data kinds: everything the translated code doesn't know about. )
 static bool IsDataKind(const Entity *e) { return e->kind >= K_LEGACY_END; }
 
+static bool EntityCheckPlacements(const EntityDefs *d, int owner, char *err, size_t errlen);
+
 // Check the definitions against the AI registry and the map's placements.
 // Called once at startup; a bad content file stops the game before it runs.
 bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen)
@@ -76,9 +78,16 @@ bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen)
         kind_ai[k] = ai_registry[found].fn;
     }
 
-    // Placements: a known kind, one the game can place, and on screen.
+    return EntityCheckPlacements(d, -1, err, errlen);
+}
+
+// Placements: a known kind, one the game can place, and on screen. Every map's
+// (owner -1), or one map's (Phase 10: a generated theatre as it is merged in).
+static bool EntityCheckPlacements(const EntityDefs *d, int owner, char *err, size_t errlen)
+{
     for (int i = 0; i < map_screen_count(world_map); i++) {
         int id = map_screen_id(world_map, i), n;
+        if (owner >= 0 && map_owner(world_map, id) != owner) continue;
         const MapEntity *pe = map_entities(world_map, id, &n);
         for (int k = 0; k < n; k++) {
             int16_t kind = entity_kind(d, pe[k].kind);
@@ -100,6 +109,20 @@ bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen)
             }
         }
     }
+    return true;
+}
+
+// ( Phase 10: the world gained or lost placements (a theatre merged in or
+//   taken out): size the per-placement flags to it, all clear. )
+static bool EntitiesResize(void)
+{
+    size_t n = (size_t) map_entity_total(world_map) + 1;
+    bool *p = calloc(n, sizeof *p), *pd = calloc(n, sizeof *pd);
+    if (!p || !pd) { free(p); free(pd); return false; }
+    free(placed);
+    free(placed_dead);
+    placed = p;
+    placed_dead = pd;
     return true;
 }
 

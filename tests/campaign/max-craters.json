@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "name": "Crater cap",
   "seed": "9e3779b97f4a7c17",
   "rng": { "world": "9e3779b97f4a7c17", "play": "c2b2ae3d27d4eb4d" },
@@ -7,6 +7,7 @@
   "stockpile": { "bombs": 600, "missiles": 20, "megabombs": 20 },
   "economy": { "funds": 300, "won": 0, "state": "ongoing" },
   "chopper": { "armor": 0, "capacity": 0, "engine": 0 },
+  "endless": { "depth": 0 },
   "offered": [],
   "current_map": 0,
   "maps": [

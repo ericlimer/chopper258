@@ -277,6 +277,53 @@ after it, in the order they open:
   every base on every map is down.
 - Everything here is campaign-only: no golden reads it.
 
+### The endless war: `endless.json` (Phase 10)
+
+Once the last map is won, **X** at COMMAND keeps going: it generates a
+**theatre** east of everything (screens 80 on), for a price, and the war carries
+on there. Win the theatre (push its front to its last screen) and X opens the
+next one, one screen longer, better defended, worse weather. There is no end.
+
+A theatre is built by `game/procgen.c` from one `rng_world` draw (the seed) and
+the depth, and emits *exactly* what a hand-authored expansion is: a map file in
+the `maps/` format, an `expansions` entry for `campaign.json` and its missions
+in the `operations/` format. They go through the same loaders, the same terrain
+model and the same checks. `--procgen-map SEED DEPTH` prints the map; dropped in
+`maps/` as a file it loads like any other (`tests/procgen.sh` does). The whole
+text is then **frozen into the save** (`"endless": { "depth", "theatre" }`), so
+a later change to the generator or to this file never moves a theatre someone is
+already fighting in. Only one theatre is open at a time: the next replaces it.
+
+`endless.json` holds every knob and every word:
+
+- **`first_screen`**: where theatres start. The 13 screens from one before it
+  must be free in the world (the game refuses to start otherwise).
+- **`screens`** `{first, per_depth, max}` (max 12), **`open_price`**
+  `{first, per_depth}`, **`rewards`** `{push, hq, defend, per_depth}`,
+  **`fire_cadence`** and **`guards`** `{first, per_depth, max}`: the escalation,
+  all linear in the depth. **`sams_from_depth`** / **`helis_from_depth`**: when
+  missile sites and enemy helicopters join the guard roster.
+- **`weather`**: per-screen percent chances of wind, fog and a dark sky at
+  depth 1, `per_depth` more each, capped at `max`; `max_wind` caps the drift.
+  The home screen is always clear.
+- **`enemy`** and **`enemy_per_depth`**: the theatre's enemy turn, as in
+  `campaign.json` (`min_front_line` is set by the generator).
+- **`names`**: theatres, bases, and place names by terrain (`flats`, `hills`,
+  `lakes`, `ridges`). No digits, at least two bases.
+- **`text`**: per mission kind (`flak`, `sam`, `halftrack`, `mast`, `fueldump`,
+  `hq`, `defend`, `recapture`): `title`, `verb`, a list of `briefings`, and the
+  debriefs `won`, `failed`, `killed` (plus `lost` for a defence, `elsewhere`
+  for a recapture). Placeholders: `{place} {base} {miles} {theatre}`, and
+  `{PLACE} {BASE}` in capitals. Debriefs are wrapped at 33 columns and must fit
+  five lines with the longest names, which the loader checks.
+
+Generated terrain is checked over 1000 seeds by `--procgen-selftest`
+(`tests/procgen.sh`): reachable both ways, sky to fly in, a landable pad at each
+base, a building slot on every screen, every placement on level dry ground, and
+every theatre the same bytes twice (its digest is in `tests/procgen.expected`;
+a changed digest means every seed now makes a different map). No golden reads
+`endless.json` and no recording hashes it.
+
 ### The living world (Phase 8)
 
 ```json

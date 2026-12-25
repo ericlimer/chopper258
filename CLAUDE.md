@@ -37,6 +37,9 @@ make test-text       # unit-test the text engine against real font data (headles
 ./bin/chopper258 --campaign-selftest             # 1000 randomised save round trips (tests/campaign.sh)
 ./bin/chopper258 --campaign-check FILE           # read a campaign save (any version), print it canonically
 ./bin/chopper258 --campaign-sim                  # whole campaigns on paper against data/campaign.json
+./bin/chopper258 --procgen SEED DEPTH            # print a generated theatre (map + rules + operations)
+./bin/chopper258 --procgen-map SEED DEPTH        # print just its map, a valid data/maps/ file
+./bin/chopper258 --procgen-selftest              # 1000 seeds checked playable + 4 theatres deep (tests/procgen.expected)
 ./bin/chopper258 --headless --replay REC --pilot rookie|veteran   # I-1: same digests either way (tests/pilots.sh)
 make record REC=tests/golden/NAME.rec [SEED=n]   # play + record a golden
 ./bin/chopper258 --headless --replay tests/golden/NAME.rec   # replay one golden
@@ -273,3 +276,26 @@ Things that are non-obvious and already bit us once:
       map needs its own `enemy.min_front_line` past its first base, or the soak pushes its front
       off the map's west end (it did: 41 -> 39 before map 2 got one).
     (Phase 9 detail: issue #11.)
+23. **A generated theatre is frozen text, not a seed.** The endless war (`game/campaign_endless.h`)
+    generates a theatre with `game/procgen.c` and stores the *whole* bundle (map, expansion rules,
+    operations) verbatim in the save (version 4, `"endless"`). Loading a campaign re-installs that
+    text through the ordinary loaders (`map_load_text`, `missions_parse`, `rules_add_theatre`); it
+    never regenerates. So editing the generator or `data/endless.json` can't move a theatre in an
+    existing save, and the seed only has to be reproducible at the moment of generation.
+    - **The generator has its own xorshift and integer arithmetic only**, seeded from four
+      `world_random()` draws (I-5) plus the depth: same seed, same bytes on any machine. The digest
+      of 1000 theatres is in `tests/procgen.expected`. It changing means every seed makes a
+      different map; re-baseline only for a deliberate generator/content change.
+    - **Only one theatre is open at a time.** It is the last entry of the arc (`maps[]` and
+      `root->maps[]`); the next replaces it in place, and `EndlessUninstall` undoes all of it
+      (`map_unmerge_last`, `terrain_model_sync`, `EntitiesResize`). Expansions are capped at
+      `CAMPAIGN_MAX_MAPS-2` to keep its slot.
+    - **Screens 80-91 and mission ids 900+ are the theatre's.** The game refuses to start if an
+      authored map takes those screens. A saved theatre that won't load is `exit(2)`: refusing is
+      better than silently dropping someone's war.
+    - **Nothing is merged at startup**, so goldens and the map/entity hashes never see a theatre.
+      A theatre sortie's session replays because the session's `harness_fopen_input` reads include
+      the save, theatre and all.
+    - **`fillshape` is most of the selftest's 11 s.** It's the game's own flood fill on 10,500
+      generated screens; that's the cost of using the real interpreter, not a bug.
+    (Phase 10 detail: issue #12.)

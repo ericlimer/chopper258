@@ -14,6 +14,7 @@
 #include "base/render.h"
 #include "base/harness.h"
 #include "base/turbo.h"
+#include "base/json.h"
 #include "game/map.h"
 #include "game/terrain_model.h"
 #include "game/entity.h"
@@ -21,6 +22,7 @@
 #include "game/mission.h"
 #include "game/campaign.h"
 #include "game/campaign_rules.h"
+#include "game/procgen.h"
 
 #include <stdio.h>
 #include <signal.h>
@@ -51,17 +53,20 @@ static Missions *load_missions(void);
 static Missions *load_operations(void);
 bool game_set_operations(const Missions *ops, char *err, size_t errlen);   // game/campaign_hub.h
 static CampaignRules *load_campaign_rules(void);
-bool game_set_campaign_rules(const CampaignRules *r, char *err, size_t errlen);   // game/campaign_hub.h
+bool game_set_campaign_rules(CampaignRules *r, char *err, size_t errlen);   // game/campaign_hub.h
 int  game_campaign_sim(const CampaignRules *r);                                    // game/campaign_hub.h
 bool game_set_missions(const Missions *ms, char *err, size_t errlen);   // game/mission_game.h
 int  mission_selftest(void);                     // game/mission_selftest.h
 bool game_set_entity_defs(const EntityDefs *d, char *err, size_t errlen);   // game/entity_game.h
-void game_set_map(const Map *m);   // game/chopper2.c
-void game_set_terrain(const TerrainModel *t);   // game/chopper2.c
+void game_set_map(Map *m);   // game/chopper2.c
+void game_set_terrain(TerrainModel *t);   // game/chopper2.c
 int  terrain_model_dump(const TerrainModel *t);  // game/terrain_model_dump.c
 int  entity_selftest(void);                      // game/entity_selftest.h
 int  world_selftest(void);                       // game/world_selftest.h
 int  campaign_check(const char *path);           // game/campaign_game.h
+bool game_set_endless(const ProcgenConfig *c, char *err, size_t errlen);   // game/campaign_endless.h
+int  procgen_selftest(void);                     // game/procgen_selftest.h
+static ProcgenConfig *load_endless(void);
 static void derive_terrain(const Map *map);
 
 int main(int argc, char **argv)
@@ -130,6 +135,40 @@ int main(int argc, char **argv)
         if (!game_set_campaign_rules(rules, err, sizeof err)) {
             fprintf(stderr, "chopper258: bad campaign content: %s\n", err);
             exit(2);
+        }
+    }
+    // The endless war (Phase 10): data/endless.json, how generated theatres
+    // grow and what they say. Campaign-only, like the rules.
+    ProcgenConfig *endless = load_endless();
+    {
+        char err[512];
+        if (!game_set_endless(endless, err, sizeof err)) {
+            fprintf(stderr, "chopper258: bad endless content: data/endless.json: %s\n", err);
+            exit(2);
+        }
+    }
+    {
+        uint64_t seed;
+        int depth, mode = harness_procgen(&seed, &depth);
+        if (mode == 1 || mode == 2) {   // --procgen / --procgen-map SEED DEPTH
+            static char text[CAMPAIGN_THEATRE_MAX + 1];
+            size_t n = procgen_theatre(endless, seed, depth, text, sizeof text);
+            if (!n) { fprintf(stderr, "chopper258: that theatre doesn't fit in a save\n"); return 2; }
+            if (mode == 1) { fwrite(text, 1, n, stdout); printf("\n"); return 0; }
+            char jerr[128];
+            const char *s;
+            size_t len;
+            Json *j = json_parse(text, n, jerr, sizeof jerr);
+            if (!j || !json_span(j, json_get(j, 0, "map"), &s, &len)) { fprintf(stderr, "chopper258: %s\n", jerr); return 2; }
+            fwrite(s, 1, len, stdout);
+            printf("\n");
+            json_free(j);
+            return 0;
+        }
+        if (mode == 3) {
+            font_init();
+            derive_terrain(map);
+            return procgen_selftest();
         }
     }
     if (harness_campaign_sim())
@@ -311,6 +350,20 @@ static CampaignRules *load_campaign_rules(void)
         exit(2);
     }
     return r;
+}
+
+// The endless war (Phase 10): data/endless.json.
+static ProcgenConfig *load_endless(void)
+{
+    char dir[PATH_MAX], path[PATH_MAX + 32], err[512];
+    data_dir(dir, sizeof dir);
+    snprintf(path, sizeof path, "%s/endless.json", dir);
+    ProcgenConfig *c = procgen_load(path, err, sizeof err);
+    if (!c) {
+        fprintf(stderr, "chopper258: cannot load the endless war: %s\n", err);
+        exit(2);
+    }
+    return c;
 }
 
 static int cmp_name(const void *a, const void *b) { return strcmp(*(char *const *) a, *(char *const *) b); }

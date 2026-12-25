@@ -1,0 +1,125 @@
+{
+  "first_screen": 80,
+  "screens": { "first": 7, "per_depth": 1, "max": 12 },
+  "open_price": { "first": 400, "per_depth": 100 },
+  "rewards": { "push": 90, "hq": 240, "defend": 120, "per_depth": 15 },
+  "fire_cadence": { "first": 1, "per_depth": 1, "max": 3 },
+  "guards": { "first": 1, "per_depth": 1, "max": 4 },
+  "sams_from_depth": 2,
+  "helis_from_depth": 3,
+  "weather": { "wind": 20, "fog": 10, "dark": 5, "per_depth": 5, "max": 45, "max_wind": 40 },
+  "enemy": { "repair_chance": 30, "repairs_per_turn": 1, "reinforce_chance": 25, "max_reinforcements": 6,
+             "raid_size": 3, "attack_base": 3, "attack_per_reinforcement": 3, "attack_per_radar": 5,
+             "attack_max": 60 },
+  "enemy_per_depth": { "repair_chance": 2, "reinforce_chance": 3, "max_reinforcements": 1, "raid_size": 0,
+                       "attack_base": 1, "attack_max": 2 },
+  "names": {
+    "theatres": ["The Long Grey", "The Cinders", "Low Country", "The Scrapes", "The Middling",
+                 "Far Gravel", "The Puddles", "Dull Hills", "The Leftovers", "Brown Reach",
+                 "The Back Forty", "Nowhere Much", "The Flatlands", "Damp Valley", "The Outskirts",
+                 "Lesser Hollows"],
+    "bases": ["Brick", "Tin Roof", "Biscuit", "Hatbox", "Lamppost", "Sandbag", "Teapot", "Doormat",
+              "Bucket", "Shoebox", "Parsnip", "Kettle Two"],
+    "flats": ["Grey Flats", "the Pan", "Dust Road", "the Level", "Long Field", "Plate Flats",
+              "the Tableland", "Board Flats", "the Shelf", "Even Ground", "Mile Flat", "the Plain",
+              "Low Flats", "Tin Flats"],
+    "hills": ["the Knuckles", "Two Humps", "Lump Hill", "the Bumps", "Camel Rise", "Knob Hill",
+              "the Molehills", "Sore Thumb", "the Rolls", "Saddle Hill", "Cob Hill", "Pudding Hill",
+              "the Lumps", "Fat Hill"],
+    "lakes": ["the Puddle", "Duck Pond", "Wet Patch", "the Mere", "Cold Tarn", "Soup Lake",
+              "Still Water", "Damp Bottom", "the Splash", "Mud Pool", "Grey Pond", "Bath Lake",
+              "the Drip", "Tea Lake"],
+    "ridges": ["the Spine", "High Ridge", "the Comb", "Cutlass Ridge", "the Fence", "Knife Edge",
+               "the Teeth", "Long Ridge", "the Wall", "Crag Top", "the Saw", "Bone Ridge",
+               "Steep End", "the Lid"]
+  },
+  "text": {
+    "flak": {
+      "title": "FLAK AT {PLACE}",
+      "verb": "destroy",
+      "briefings": [
+        "There is a flak gun at {place}, {miles} east of {base}. It shoots at anything in the sky, including birds, which have stopped coming. Destroy it. The birds have been told you are on your way.",
+        "Intelligence reports one flak gun dug in at {place}, {miles} east of {base}. Intelligence also reports that it is very good at its job. Fly in low, put a bomb on it and come home. In that order."
+      ],
+      "won": "The flak gun at {place} is a hole in the ground. The birds are back.",
+      "failed": "The flak gun at {place} is still there. It fired at you all the way home.",
+      "killed": "You were shot down by the flak gun at {place}. It has painted a small helicopter on its barrel."
+    },
+    "sam": {
+      "title": "MISSILES AT {PLACE}",
+      "verb": "destroy",
+      "briefings": [
+        "A missile site has gone up at {place}, {miles} east of {base}. Its missiles are faster than you and it has more of them. Destroy the site. Try not to be where its missiles are.",
+        "The enemy has put a missile site at {place}, {miles} east of {base}, to keep us away from it. It is working. Destroy it before it gets ideas about {base}."
+      ],
+      "won": "The missile site at {place} is scrap. The enemy has asked for its missiles back.",
+      "failed": "The missile site at {place} still has missiles, and more confidence than you.",
+      "killed": "You were brought down by the missile site at {place}. It was not trying very hard."
+    },
+    "halftrack": {
+      "title": "PATROL AT {PLACE}",
+      "verb": "search_and_destroy",
+      "briefings": [
+        "An enemy halftrack patrols the level ground at {place}, {miles} east of {base}. It drives one way, then the other, and shoots at whatever is overhead. Destroy it. It is not fast. That is not the same as harmless.",
+        "Something has been driving up and down at {place}, {miles} east of {base}, for a week. It is a halftrack, it is armed, and it has nowhere better to be. Give it somewhere."
+      ],
+      "won": "The halftrack at {place} has stopped patrolling. It is a landmark now.",
+      "failed": "The halftrack is still patrolling {place}. It went left, then right. So did you.",
+      "killed": "You were killed at {place} by a halftrack that moves at walking pace."
+    },
+    "mast": {
+      "title": "RADAR AT {PLACE}",
+      "verb": "destroy",
+      "briefings": [
+        "The enemy watches all of {theatre} from a radar mast at {place}, {miles} east of {base}. While it stands, they see us coming and we don't see them. Knock it down. It is tall, so you can't miss it. In theory."
+      ],
+      "won": "The radar mast at {place} is down. The enemy is blind and says it meant to be.",
+      "failed": "The radar mast at {place} is still up. It watched you leave and wrote it down.",
+      "killed": "You were killed at {place}. The radar mast saw the whole thing."
+    },
+    "fueldump": {
+      "title": "FUEL AT {PLACE}",
+      "verb": "destroy",
+      "briefings": [
+        "Every enemy helicopter in {theatre} fills up at the fuel dump at {place}, {miles} east of {base}. No fuel, no helicopters. Blow up the dump. It is full of fuel, so it will help.",
+        "The enemy keeps its fuel at {place}, {miles} east of {base}, in a dump with a fence round it. The fence is to keep out people. Helicopters have not been mentioned. Destroy the dump."
+      ],
+      "won": "The fuel dump at {place} went up like a fuel dump. The enemy is walking.",
+      "failed": "The fuel dump at {place} is still full of fuel. The enemy is still full of helicopters.",
+      "killed": "You were killed at {place}. The fuel dump is fine. It sends its regards."
+    },
+    "hq": {
+      "title": "HQ AT {PLACE}",
+      "verb": "destroy",
+      "briefings": [
+        "{theatre} is run from a concrete headquarters at {place}, {miles} east of {base}. It is the last thing between us and the next war. Destroy the HQ and {theatre} is ours. The General has already ordered the next map.",
+        "The enemy's headquarters for {theatre} is at {place}, {miles} east of {base}. It has guns, a flag and a filing cabinet. Destroy it and {theatre} is won. There is always more war further east. The General is counting on it."
+      ],
+      "won": "The HQ at {place} is rubble. The theatre is ours. Further east, they have another one.",
+      "failed": "The HQ at {place} is still giving orders. Some of them are about you.",
+      "killed": "You were killed at {place}. The HQ has put your helicopter in the lobby."
+    },
+    "defend": {
+      "title": "DEFEND {BASE}",
+      "verb": "defend",
+      "briefings": [
+        "An enemy gun is moving on {base} from {place}, one mile east. If nobody stops it, {base} falls when the enemy next moves. Go to {place}, destroy the gun and keep the hangar standing. The hangar has asked nicely."
+      ],
+      "won": "The attack on {base} is broken. The base is standing and making tea.",
+      "failed": "{base} is still standing, but the gun at {place} is still coming.",
+      "lost": "{base} was destroyed while you were defending it. Somebody will have to write that down.",
+      "killed": "You were killed defending {base}. It is still standing. That will have to do."
+    },
+    "recapture": {
+      "title": "RECAPTURE {BASE}",
+      "verb": "base_recapture",
+      "briefings": [
+        "{base} has fallen. The gun that took it is at {place}, one mile east, telling everyone. Destroy the gun, then land on the {base} pad. The engineers will follow. Retaking a base is not free: the bill comes after you land."
+      ],
+      "won": "{base} is ours again. The engineers are already arguing about the paint.",
+      "failed": "You landed at {base} with the gun at {place} still shooting. A base needs fewer guns.",
+      "elsewhere": "{base} is still in enemy hands. Landing somewhere else does not count.",
+      "killed": "You died trying to take back {base}. A plaque will go up once somebody takes it back."
+    }
+  }
+}

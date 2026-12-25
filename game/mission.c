@@ -627,6 +627,48 @@ Missions *missions_load(const char *dir, char *err, size_t errlen)
     return ms;
 }
 
+// Phase 10: missions that arrive as text rather than files (a generated
+// theatre's operations, frozen in a campaign save). Each text is one mission
+// document in exactly the file format, read by the same loader with the same
+// checks; `label` names it in errors. Sorted like a directory.
+Missions *missions_parse(const char *label, const char *const *texts, const size_t *lens, int n,
+                         char *err, size_t errlen)
+{
+    Ctx c = { NULL, label, err, errlen };
+    Missions *ms = calloc(1, sizeof *ms);
+    bool ok = ms && (ms->m = calloc((size_t) (n > 0 ? n : 1), sizeof *ms->m));
+    if (!ok) fail(&c, "out of memory");
+    if (ok && n == 0) ok = fail(&c, "no missions");
+    uint64_t h = harness_fnv_init();
+    for (int i = 0; ok && i < n; i++) {
+        char where[96];
+        snprintf(where, sizeof where, "%s[%d]", label, i);
+        Ctx fc = { NULL, where, err, errlen };
+        h = harness_fnv(h, texts[i], lens[i]);
+        char jerr[128];
+        Json *j = json_parse(texts[i], lens[i], jerr, sizeof jerr);
+        if (!j) ok = fail(&fc, "%s", jerr);
+        else {
+            fc.j = j;
+            ok = load_mission(&fc, &ms->m[ms->n++]);
+            json_free(j);
+        }
+    }
+    for (int i = 0; ok && i < ms->n; i++)
+        for (int k = 0; ok && k < i; k++) {
+            if (ms->m[i].id == ms->m[k].id)
+                ok = fail(&c, "two missions have \"id\" %d", ms->m[i].id);
+            else if (ms->m[i].advisory_difficulty == ms->m[k].advisory_difficulty &&
+                     ms->m[i].offer_slot == ms->m[k].offer_slot)
+                ok = fail(&c, "missions %d and %d share difficulty %d, offer slot %d", ms->m[k].id,
+                          ms->m[i].id, ms->m[i].advisory_difficulty, ms->m[i].offer_slot);
+        }
+    if (!ok) { missions_free(ms); return NULL; }
+    qsort(ms->m, (size_t) ms->n, sizeof *ms->m, cmp_offer);
+    ms->hash = h;
+    return ms;
+}
+
 // Freeing. Every array is calloc'd before it is filled, so a mission that
 // failed halfway is zero past the failure and frees like a whole one.
 static void cond_list_free(CondList *l)
