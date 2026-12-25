@@ -201,7 +201,7 @@ bool do_load_pilots()   // ( Phase 6: true if there was a pilots.txt )
 
         char *s_dmg = strtok_r(line, " ", &saveptr); line = NULL;
         if (!s_dmg) break;
-        t_pilot[i].dmg = atoi(s_dmg);
+        t_pilot[i].dmg = strtod(s_dmg, NULL);   // ( was atoi(): cut "24.30" to 24 on every reload )
 
         char *e_status = strtok_r(line, " ", &saveptr); line = NULL;
         if (!e_status) break;
@@ -265,7 +265,7 @@ static void p_unescape(char *p_into, const char *str)
             sscanf(str + i, "%02X", &c);
 
             *out++ = c;
-            i += 2;
+            i += 1;   // ( the loop's ++i passes the second hex digit; += 2 ate the next character )
         }
         else
         {

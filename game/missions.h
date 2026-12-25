@@ -422,7 +422,7 @@ void StatsScreen(pilottype *pilot,
         outtextxyp(200,145,pilot->rank);
         outtextxy (30,155,"total damage in (mil.)");
 
-        sprintf(damge, " $%4.1f", damage);
+        sprintf(damge, " $%4.1f", pilot->dmg);   // ( was this mission's damage again )
         outtextxyp(200,155,damge);
     }
 
