@@ -245,7 +245,7 @@ void General (int16_t hate, const Mission *m, stattype status)
                  break;
     } // ( of case )
     delay (1000);
-    Wait (115,101);
+    WaitOn (115,101);
 } // ( of general )
 
 void CheckRank(pilottype *pilot)
@@ -363,7 +363,7 @@ void CheckRank(pilottype *pilot)
         if ((pstrcmp(pilot->status, "alive") == 0) && (pstrcmp(pilot->rank, "General") != 0)) outtextxy (65,53,"  Keep up the good work!");
         if (pstrcmp(pilot->rank, "General") == 0)
             outtextxy (65,62,"PS,go past the mountains! (east of NorthCape)");
-        Wait (115,80);
+        WaitOn (115,80);
     }
 }
 
@@ -426,7 +426,7 @@ void StatsScreen(pilottype *pilot,
         outtextxyp(200,155,damge);
     }
 
-    Wait (95,180);
+    WaitOn (95,180);
 }
 
 // ( The verdict: the mission's own outcome rules, unless the base you'd land
@@ -494,7 +494,7 @@ void MissionResults(struct pilottype *pilot,
     outtextxyp(175,130,dummy);
     pilot->totalscore = pilot->totalscore + score;
     delay (500);
-    Wait (115,157);
+    WaitOn (115,157);
     General (hate,m,pilot->status); // ( conversation in his office )
 
     if ((cond < 1)) 
