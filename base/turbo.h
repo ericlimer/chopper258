@@ -80,6 +80,7 @@ void rng_get_state(uint64_t *world, uint64_t *play);
 uint16_t world_random(uint16_t range);
 uint16_t play_random(uint16_t range);
 void initgraph(int16_t gd, int16_t gm, const char *drv);
+void sound_toggle_mute(void);   // X in flight: speaker on/off (audio only, issue #26)
 void nosound();
 void sound(uint16_t hz);
 uint16_t getdotcolor(int16_t x, int16_t y);

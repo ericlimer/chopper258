@@ -174,6 +174,21 @@ play --no-session --feed "$tmp/quit.feed" || fail "playing it again exited non-z
 cmp -s "$tmp/kept" "$saves/campaign1.json.v0" || fail "the kept copy was overwritten"
 ok
 
+# 6b. An old pilots.txt (no saves yet) becomes campaign 1 as it was written:
+#     the loader used to atoi() "24.30" down to 24, and to drop the character
+#     after every %XX escape ("F1+%3D+Make" came back "F1 =Make") (issue #24).
+fresh
+printf '%s\n' 'Old+Hand 12 900 51.75 alive Captain' 'Gef 3 312 24.30 dead 2nd+Liut.' \
+    'Mr+%3D+Pilot 2 40 0.50 dead Private' >"$tmp/pilots.txt"
+play --no-session --feed "$tmp/quit.feed" || fail "importing pilots.txt exited non-zero"
+rm -f "$tmp/pilots.txt"
+pilot "$saves/campaign1.json" "Gef" | grep -q '"rank": "2nd Liut.", .*"dmg": 24.3 ' \
+    || fail "pilots.txt's 24.30 damage didn't import as 24.3"
+pilot "$saves/campaign1.json" "Old Hand" | grep -q '"dmg": 51.75 ' || fail "pilots.txt's 51.75 damage didn't import"
+pilot "$saves/campaign1.json" "Mr = Pilot" | grep -q '"dmg": 0.5 ' \
+    || fail "pilots.txt's \"Mr+%3D+Pilot\" or its 0.50 damage didn't import"
+ok
+
 # 7. The rules, on paper; and bad rules refused.
 "$BIN" --no-session --campaign-sim >"$tmp/log" 2>&1 || fail "the campaign sim"
 cp "$tmp/log" "$tmp/sim.log"
@@ -321,6 +336,20 @@ cmp -s "$tmp/stock.digest" "${rec%.rec}.digest" && fail "the Kettle sortie flew 
 play --replay "$rec" || fail "the Kettle sortie doesn't replay to its own digest"
 grep -q '"sorties": 1, "survived": 1' "$saves/campaign1.json" || fail "the Kettle sortie wasn't counted as survived"
 grep -q '"economy": { "funds": 715, "won": 6' "$saves/campaign1.json" || fail "the Kettle sortie didn't settle on map 2"
+ok
+
+# 14. Esc on the screens after a sortie is Space, not quit (#23). The same
+#     aborted sortie as 4, with Esc at the results, the General and the stats:
+#     the sortie is still counted and the Rookie still dead. (Esc used to
+#     halt() there, before anything was saved, so he came back alive.)
+fresh
+cp "$fx/zero-craters.json" "$saves/campaign1.json"
+# shellcheck disable=SC2046
+mkfeed "$tmp/esc.feed" 115 13 49 108 27 80 13 27 27 27 $(for i in $(seq 20); do printf '32 '; done)
+play --no-session --feed "$tmp/esc.feed" || fail "Esc after the sortie: normal play exited non-zero"
+grep -q '"sorties": 1, "survived": 0' "$saves/campaign1.json" || fail "Esc after the sortie: it wasn't counted"
+pilot "$saves/campaign1.json" "The Rookie" | grep -q '"status": "dead", "missions": 2,' \
+    || fail "Esc after the sortie: the Rookie came back alive"
 ok
 
 echo "PASS campaign ($checks checks: 1000 round trips, 18 bad saves and 5 bad rule sets refused)"

@@ -1,5 +1,9 @@
 
-void Wait(int16_t x, int16_t y) 
+// ( #23: Esc used to halt() at every "press space key". After a mission that
+//   skipped Save() and CampaignSortieEnded(), so a dead pilot came back alive.
+//   Now only the prompts before a mission may quit; the ones after it take Esc
+//   as Space, so the results always reach the save. )
+static void WaitKey(int16_t x, int16_t y, bool quit_on_esc)
 {
     int16_t c; // color
     char keyhit = 'q';
@@ -21,9 +25,18 @@ void Wait(int16_t x, int16_t y)
         setcolor(c);
         delay (5);
         if (keypressed()) keyhit = readkey();
-        if (keyhit == 27) halt();
+        if (keyhit == 27) {
+            if (quit_on_esc) halt();
+            keyhit = ' ';
+        }
     } while (keyhit != ' '); // (* 27 = esc *)
 }
+
+// before a mission (briefings): Esc quits the game, as it always did
+void Wait(int16_t x, int16_t y) { WaitKey(x, y, true); }
+
+// after a mission (results, the General, stats): Esc continues, like Space
+void WaitOn(int16_t x, int16_t y) { WaitKey(x, y, false); }
 
 void MissionSetUp()
 {
@@ -82,7 +95,7 @@ void Practice1()
     outtextxy (65,43,"mission. The General thinks you""re");
     outtextxy (65,51,"ready to do a real one next time.");
     outtextxy (65,59,"Good job.");
-    Wait(115,135);
+    WaitOn(115,135);
     setgraphmode(0);
 }
 
@@ -96,7 +109,7 @@ void Practice2()
     outtextxy (65,43,"complete your mission. The General");
     outtextxy (65,51,"recommends trying this mission");
     outtextxy (65,59,"again until you can complete it.");
-    Wait(115,135);
+    WaitOn(115,135);
     setgraphmode(0);
 }
 
@@ -110,7 +123,7 @@ void Practice3()
     outtextxy (65,43,"offs. Hint- press up once and");
     outtextxy (65,51,"immediately press down twice.");
     outtextxy (65,59,"Then fly out of the hole.");
-    Wait(115,135);
+    WaitOn(115,135);
     setgraphmode(0);
 }
 

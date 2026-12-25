@@ -1021,6 +1021,17 @@ uint16_t random_int(uint16_t range)
 // nop on this impl
 void initgraph(int16_t gd, int16_t gm, const char *drv) {}
 
+// The speaker's mute switch (X in flight, issue #26). Audio only: the game
+// still calls sound()/nosound() exactly as before, so neither digest sees it.
+// Not persisted; every launch starts with the speaker on.
+static bool speaker_muted;
+
+void sound_toggle_mute()
+{
+    speaker_muted = !speaker_muted;
+    if (speaker_muted) set_freq(0);
+}
+
 void nosound()
 {
     set_freq(0);
@@ -1028,7 +1039,7 @@ void nosound()
 
 void sound(uint16_t hz)
 {
-    set_freq(hz);
+    set_freq(speaker_muted ? 0 : hz);
 }
 
 int32_t round_(double x)
