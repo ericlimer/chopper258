@@ -12,6 +12,7 @@ void pushkey(int k);
 _Bool haskey(void);
 static void process_event(const SDL_Event *e);
 static void process_key_event(const SDL_Event *e);
+static _Bool is_window_key(const SDL_Event *e);
 static void keyscan(void);
 void get_mouse(int *x, int *y);
 int keydecode(int scancode, int *special);
